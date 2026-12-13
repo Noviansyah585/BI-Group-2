@@ -22,7 +22,7 @@ import {
   toggleHostSegment,
   toggleNeighbourhood,
 } from './state/store.js';
-import { fmtDec1, fmtInt, fmtPct } from './utils/format.js';
+import { fmtDec1, fmtInt, fmtPct, localizeMetaNote } from './utils/format.js';
 import { HOST_LABEL, HOST_ORDER, ROOM_ORDER } from './utils/palette.js';
 
 const TAB_ORDER = ['ringkasan', 'komersial', 'ekonomi', 'lisensi'];
@@ -38,12 +38,18 @@ const dom = {
   selRoom: document.getElementById('sel-room'),
   selHost: document.getElementById('sel-host'),
   selNb: document.getElementById('sel-nb'),
+  clrRoom: document.getElementById('clr-room'),
+  clrHost: document.getElementById('clr-host'),
+  clrNb: document.getElementById('clr-nb'),
   filterCount: document.getElementById('filter-count'),
   btnReset: document.getElementById('btn-reset'),
   insight: document.getElementById('insight-headline'),
   btnTargets: document.getElementById('btn-targets'),
+  btnKpiToggle: document.getElementById('btn-kpi-toggle'),
   targetsDrawer: document.getElementById('targets-drawer'),
+  kpiSection: document.getElementById('kpi-section'),
   kpi: document.getElementById('kpi'),
+  footerAttr: document.getElementById('footer-attr'),
   footerSource: document.getElementById('footer-source'),
   footerNotes: document.getElementById('footer-notes'),
   navTabs: [...document.querySelectorAll('.nav-item[data-tab]')],
@@ -101,9 +107,12 @@ function renderChrome(meta) {
     <p class="sidebar-meta-line">${esc(fmtInt(meta.source_rows?.reviews_summary))} ulasan (${esc(revSpan)}) · ${esc(fmtInt(meta.source_rows?.neighbourhoods))} wilayah</p>
   `;
 
-  dom.footerSource.textContent = `${meta.attribution}. Data diagregasi pada level kubus tanpa mengekspor nama, ID host/reviewer, teks ulasan, URL, koordinat individu, maupun nomor lisensi asli.`;
+  if (dom.footerAttr) {
+    dom.footerAttr.textContent = `Snapshot Sep 2026 (${fmtInt(meta.source_rows?.listings)} listing · ${fmtInt(meta.source_rows?.neighbourhoods)} wilayah · ${meta.currency_label}) · ${meta.attribution}.`;
+  }
+  dom.footerSource.textContent = 'Data diagregasi pada level kubus tanpa mengekspor nama, ID host/reviewer, teks ulasan, URL, koordinat individu, maupun nomor lisensi asli.';
 
-  const allNotes = [...(meta.notes || []), ...(meta.cleaning_summary || [])];
+  const allNotes = [...(meta.notes || []), ...(meta.cleaning_summary || [])].map(localizeMetaNote);
   dom.footerNotes.innerHTML = allNotes.map((n) => `<li>${esc(n)}</li>`).join('');
 }
 
@@ -140,13 +149,21 @@ function renderInsightHeadline(now, st, meta, nbAgg) {
   if (tK5 != null && now.k5 > tK5) missCodes.push('K5');
   if (tK6 != null && now.k6 > tK6) missCodes.push('K6');
 
-  // Hitung 3 wilayah prioritas teratas berdasarkan K1 (volume >= minN) untuk headline & rekomendasi dinamis
-  const topKom = [...nbAgg.entries()]
+  // Hitung 3 wilayah prioritas teratas berdasarkan K1 (volume >= minN) serta hotspot volume tinggi
+  const validNb = [...nbAgg.entries()]
     .filter(([, t]) => t.n_listing >= minN)
-    .map(([name, t]) => ({ name, k1: t.n_komersial / t.n_listing, k6: t.n_tanpa_lisensi / t.n_listing, n: t.n_listing }))
-    .sort((a, b) => b.k1 - a.k1)
-    .slice(0, 3);
-  const topNames = topKom.map((d) => `${esc(d.name)} (${esc(fmtPct(d.k1))})`).join(', ');
+    .map(([name, t]) => ({
+      name,
+      k1: t.n_komersial / t.n_listing,
+      k6: t.n_tanpa_lisensi / t.n_listing,
+      n: t.n_listing,
+      nKom: t.n_komersial,
+    }));
+  const topKom = validNb.slice().sort((a, b) => b.k1 - a.k1).slice(0, 3);
+  const topHighVol = validNb
+    .filter((d) => d.n >= 300 && d.name !== topKom[0]?.name)
+    .sort((a, b) => b.k1 - a.k1)[0];
+  const topNames = topKom.map((d) => `${esc(d.name)} (${esc(fmtPct(d.k1))}, n ${esc(fmtInt(d.n))})`).join(', ');
 
   if (missCodes.length === 0) {
     dom.insight.innerHTML = `Dari 6 KPI di <b>${esc(scopeLabel)}</b>, seluruh 3 target pengawasan (K1, K5, dan K6) sudah memenuhi batas acuan, sementara K2, K3, dan K4 dipantau pada rentang tipikal ekonomi.`;
@@ -157,9 +174,12 @@ function renderInsightHeadline(now, st, meta, nbAgg) {
         : missCodes.length === 2
           ? `${missCodes[0]} dan ${missCodes[1]}`
           : `${missCodes[0]}, ${missCodes[1]}, dan ${missCodes[2]}`;
+    const volClause = topHighVol
+      ? ` serta konsentrasi bervolume tinggi di <b>${esc(topHighVol.name)} (${esc(fmtPct(topHighVol.k1))}, n ${esc(fmtInt(topHighVol.n))})</b>`
+      : '';
     const leadNb =
       st.neighbourhood === 'ALL' && topKom.length
-        ? `, dengan konsentrasi komersial tertinggi di <b>${esc(topKom[0].name)} (${esc(fmtPct(topKom[0].k1))})</b>`
+        ? `, dengan proporsi komersial tertinggi di <b>${esc(topKom[0].name)} (${esc(fmtPct(topKom[0].k1))}, n ${esc(fmtInt(topKom[0].n))})</b>${volClause}`
         : '';
     dom.insight.innerHTML = `<span class="insight-accent">Dari 6 KPI, ${missCodes.length} dari 3 target pengawasan (${codeStr}) belum tercapai</span> di ${esc(scopeLabel)}${leadNb}. Sementara K2, K3, dan K4 dipantau pada rentang tipikal ekonomi.`;
   }
@@ -202,6 +222,9 @@ function buildFilterControls(data) {
   dom.selRoom.addEventListener('change', (e) => setState({ roomType: e.target.value }));
   dom.selHost.addEventListener('change', (e) => setState({ hostSegment: e.target.value }));
   dom.selNb.addEventListener('change', (e) => setState({ neighbourhood: e.target.value }));
+  if (dom.clrRoom) dom.clrRoom.addEventListener('click', () => setState({ roomType: 'ALL' }));
+  if (dom.clrHost) dom.clrHost.addEventListener('click', () => setState({ hostSegment: 'ALL' }));
+  if (dom.clrNb) dom.clrNb.addEventListener('click', () => setState({ neighbourhood: 'ALL' }));
   dom.btnReset.addEventListener('click', resetFilters);
 
   dom.navTabs.forEach((btn) => {
@@ -214,6 +237,33 @@ function buildFilterControls(data) {
       dom.targetsDrawer.hidden = !open;
       dom.btnTargets.setAttribute('aria-expanded', String(open));
       dom.btnTargets.textContent = open ? 'Tutup target' : 'Target & rekomendasi';
+    });
+  }
+
+  if (dom.btnKpiToggle && dom.kpiSection) {
+    const insightBar = dom.insight?.closest('.insight-bar');
+    const applyKpiCollapsed = (collapsed) => {
+      dom.kpiSection.hidden = collapsed;
+      if (dom.insight) dom.insight.hidden = collapsed;
+      if (insightBar) insightBar.classList.toggle('is-kpi-collapsed', collapsed);
+      dom.btnKpiToggle.setAttribute('aria-expanded', String(!collapsed));
+      dom.btnKpiToggle.textContent = collapsed ? 'Tampilkan KPI' : 'Sembunyikan KPI';
+    };
+    try {
+      if (window.localStorage.getItem('bi_kpi_collapsed') === '1') {
+        applyKpiCollapsed(true);
+      }
+    } catch {
+      /* abaikan bila storage tidak tersedia */
+    }
+    dom.btnKpiToggle.addEventListener('click', () => {
+      const next = !dom.kpiSection.hidden;
+      applyKpiCollapsed(next);
+      try {
+        window.localStorage.setItem('bi_kpi_collapsed', next ? '1' : '0');
+      } catch {
+        /* abaikan */
+      }
     });
   }
 
@@ -309,6 +359,9 @@ function syncFilters(st, nowN, allN, nbNames, nbAgg, minN) {
   dom.selRoom.classList.toggle('is-active', st.roomType !== 'ALL');
   dom.selHost.classList.toggle('is-active', st.hostSegment !== 'ALL');
   dom.selNb.classList.toggle('is-active', st.neighbourhood !== 'ALL');
+  if (dom.clrRoom) dom.clrRoom.hidden = st.roomType === 'ALL';
+  if (dom.clrHost) dom.clrHost.hidden = st.hostSegment === 'ALL';
+  if (dom.clrNb) dom.clrNb.hidden = st.neighbourhood === 'ALL';
 
   dom.btnReset.disabled = !hasActiveFilters(st);
 

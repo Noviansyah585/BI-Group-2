@@ -97,7 +97,9 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
         <span class="table-caption">${esc(caption)} (${rows.length} baris)</span>
         <button type="button" class="btn-link" data-role="download-csv">Unduh CSV</button>
       </div>
-      <table class="data-table"><caption class="sr-only">${esc(caption)}</caption><thead><tr>${head}</tr></thead><tbody>${bodyRows}</tbody></table>
+      <div class="table-scroll">
+        <table class="data-table"><caption class="sr-only">${esc(caption)}</caption><thead><tr>${head}</tr></thead><tbody>${bodyRows}</tbody></table>
+      </div>
     `;
     const csvBtn = tableEl.querySelector('[data-role="download-csv"]');
     if (csvBtn) csvBtn.addEventListener('click', exportCsv);

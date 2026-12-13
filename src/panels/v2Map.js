@@ -80,7 +80,7 @@ export function createMapPanel(root, { metrics, meta, nbNames, geo, actions }) {
     panel.root.querySelectorAll('[data-metric]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.metric === metric.id));
     });
-    panel.setTitle(`Peta wilayah: ${metric.title.toLowerCase()}`);
+    panel.setTitle(`Peta wilayah (Sep 2026): ${metric.title.toLowerCase()}`);
     panel.setUnit(`140 wilayah resmi · ${metric.unit}`);
 
     const entries = buildEntries(nbNames, nbAgg, metric, minN);

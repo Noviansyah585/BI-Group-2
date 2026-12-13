@@ -3,7 +3,7 @@ import { createPanel } from '../components/panel.js';
 import { anchorAt, esc, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { emptyTotals, groupTotals, isHidden, totals } from '../data/aggregate.js';
 import { fmtInt, fmtPct } from '../utils/format.js';
-import { ACCENT, HOST_LABEL, HOST_ORDER, NEUTRAL_BAR } from '../utils/palette.js';
+import { HOST_LABEL, HOST_ORDER, NEUTRAL_BAR, SERIES_ALT } from '../utils/palette.js';
 
 /**
  * V4: konsentrasi host. Per pita ukuran host, dua batang: porsi listing dan porsi estimasi pendapatan.
@@ -67,7 +67,7 @@ export function createHostPanel(root, { meta, actions }) {
     keyRow.innerHTML = `
       <span class="keyrow-items">
         <span class="key-item"><i class="key-swatch" style="background:${NEUTRAL_BAR}"></i>Porsi listing</span>
-        <span class="key-item"><i class="key-swatch" style="background:${ACCENT}"></i>Porsi estimasi pendapatan</span>
+        <span class="key-item"><i class="key-swatch" style="background:${SERIES_ALT}"></i>Porsi estimasi pendapatan</span>
       </span>
       <span class="panel-hint">Klik pita host untuk menyaring</span>
     `;
@@ -127,7 +127,7 @@ export function createHostPanel(root, { meta, actions }) {
 
     const bars = [
       { key: 'shareL', y: 12, color: NEUTRAL_BAR, label: 'listing' },
-      { key: 'shareR', y: 32, color: ACCENT, label: 'estimasi pendapatan' },
+      { key: 'shareR', y: 32, color: SERIES_ALT, label: 'estimasi pendapatan' },
     ];
     for (const b of bars) {
       g.filter((d) => !d.hidden && d.n > 0 && d[b.key] != null)
