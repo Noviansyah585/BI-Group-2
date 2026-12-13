@@ -48,20 +48,24 @@
               <path d="M5.75 2.5v11" stroke="currentColor" stroke-width="1.35"/>
             </svg>
           </button>
+          <span class="tb-collapsed-brand" id="tb-collapsed-brand" aria-hidden="true">Airbnb Toronto · Sep 2026</span>
           <span class="tb-sep tb-sep-sidebar" aria-hidden="true"></span>
           <div class="field field-inline">
             <label class="field-label" for="sel-room">Tipe</label>
             <select id="sel-room" class="select"></select>
+            <button type="button" class="filter-clear" id="clr-room" aria-label="Hapus filter tipe kamar" title="Hapus filter tipe kamar" hidden>&times;</button>
           </div>
           <span class="tb-sep" aria-hidden="true"></span>
           <div class="field field-inline">
             <label class="field-label" for="sel-host">Host</label>
             <select id="sel-host" class="select"></select>
+            <button type="button" class="filter-clear" id="clr-host" aria-label="Hapus filter segmen host" title="Hapus filter segmen host" hidden>&times;</button>
           </div>
           <span class="tb-sep" aria-hidden="true"></span>
           <div class="field field-inline">
             <label class="field-label" for="sel-nb">Wilayah</label>
             <select id="sel-nb" class="select select-nb"></select>
+            <button type="button" class="filter-clear" id="clr-nb" aria-label="Hapus filter wilayah" title="Hapus filter wilayah" hidden>&times;</button>
           </div>
           <div class="filterbar-end">
             <p class="filter-count" id="filter-count" aria-live="polite"></p>
@@ -76,17 +80,21 @@
         <!-- Headline Insight Dinamis + Panel Lipat Target & Rekomendasi -->
         <div class="insight-bar">
           <p class="insight-headline" id="insight-headline" aria-live="polite"></p>
-          <button type="button" class="btn-link insight-toggle" id="btn-targets" aria-expanded="false" aria-controls="targets-drawer">Target &amp; rekomendasi</button>
+          <div class="insight-actions">
+            <button type="button" class="btn-link insight-toggle" id="btn-targets" aria-expanded="false" aria-controls="targets-drawer">Target &amp; rekomendasi</button>
+            <span class="tb-sep" aria-hidden="true"></span>
+            <button type="button" class="btn-link" id="btn-kpi-toggle" aria-expanded="true" aria-controls="kpi-section">Sembunyikan KPI</button>
+          </div>
         </div>
         <section class="targets-drawer" id="targets-drawer" aria-label="Ringkasan target pengawasan dan rekomendasi" hidden></section>
 
         <!-- V0: Strip 6 KPI Tipografi Murni -->
-        <section class="kpi-section" aria-label="Enam indikator utama">
+        <section class="kpi-section" id="kpi-section" aria-label="Enam indikator utama">
           <div id="kpi" class="kpi"></div>
         </section>
 
         <!-- Tab 1: Ringkasan & Wilayah -->
-        <section id="view-ringkasan" class="tab-view" role="tabpanel" aria-labelledby="tab-ringkasan">
+        <section id="view-ringkasan" class="tab-view" role="tabpanel" aria-label="Ringkasan & Wilayah">
           <div class="grid grid-divided">
             <section id="panel-v2" class="c-7"></section>
             <section id="panel-v3" class="c-5"></section>
@@ -94,7 +102,7 @@
         </section>
 
         <!-- Tab 2: Komersial & Host -->
-        <section id="view-komersial" class="tab-view" role="tabpanel" aria-labelledby="tab-komersial" hidden>
+        <section id="view-komersial" class="tab-view" role="tabpanel" aria-label="Komersial & Host" hidden>
           <div class="grid grid-divided">
             <section id="panel-v4" class="c-5"></section>
             <section id="panel-v1" class="c-7"></section>
@@ -102,7 +110,7 @@
         </section>
 
         <!-- Tab 3: Harga & Ketersediaan -->
-        <section id="view-ekonomi" class="tab-view" role="tabpanel" aria-labelledby="tab-ekonomi" hidden>
+        <section id="view-ekonomi" class="tab-view" role="tabpanel" aria-label="Harga & Ketersediaan" hidden>
           <div class="grid grid-divided">
             <section id="panel-v5" class="c-6"></section>
             <section id="panel-v6" class="c-6"></section>
@@ -110,17 +118,18 @@
         </section>
 
         <!-- Tab 4: Lisensi & Properti -->
-        <section id="view-lisensi" class="tab-view" role="tabpanel" aria-labelledby="tab-lisensi" hidden>
+        <section id="view-lisensi" class="tab-view" role="tabpanel" aria-label="Lisensi & Properti" hidden>
           <div class="grid grid-divided">
             <section id="panel-v7" class="c-5"></section>
             <section id="panel-v8" class="c-7"></section>
           </div>
         </section>
 
-        <!-- Footer 1 Baris Tipis -->
+        <!-- Footer 1 Baris Tipis dengan Atribusi Permanen + Detail Metodologi -->
         <footer class="footer">
+          <p class="footer-attr" id="footer-attr"></p>
           <details class="footer-details">
-            <summary>Metodologi, sumber &amp; catatan pembersihan data</summary>
+            <summary>Metodologi &amp; catatan pembersihan data</summary>
             <p class="footer-source-line" id="footer-source"></p>
             <ul id="footer-notes"></ul>
           </details>

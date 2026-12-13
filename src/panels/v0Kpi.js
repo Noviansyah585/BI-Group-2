@@ -1,6 +1,6 @@
 import { esc, showTip, hideTip, tipHtml } from '../components/tooltip.js';
 import { isHidden } from '../data/aggregate.js';
-import { fmtCompact, fmtDec1, fmtInt, fmtPct, fmtSigned } from '../utils/format.js';
+import { fmtCompact, fmtDec1, fmtIdNum, fmtInt, fmtPct, fmtSigned } from '../utils/format.js';
 
 const TARGET_KEY = {
   k1: 'k1_commercial_share',
@@ -14,12 +14,13 @@ const TARGET_KEY = {
 const INFO_SVG = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.3"/><path d="M8 7.2v4.2M8 4.8h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 function evalTarget(tDef, currentVal, fmt) {
-  if (!tDef) return { label: '', tone: 'neutral', short: '', alert: false };
+  if (!tDef) return { label: '', tone: 'neutral', glyph: '●', short: '', alert: false };
   if (tDef.mode === 'max') {
     const ok = currentVal != null && currentVal <= tDef.value;
     return {
       label: currentVal == null ? '' : ok ? 'Tercapai' : 'Belum tercapai',
       tone: currentVal == null ? 'neutral' : ok ? 'ok' : 'warn',
+      glyph: currentVal == null ? '●' : ok ? '✓' : '▲',
       short: `maks. ${fmt(tDef.value)}`,
       alert: currentVal != null && !ok,
     };
@@ -27,26 +28,31 @@ function evalTarget(tDef, currentVal, fmt) {
   if (tDef.mode === 'range') {
     let label = '';
     let tone = 'neutral';
+    let glyph = '●';
     if (currentVal != null) {
       if (currentVal >= tDef.low && currentVal <= tDef.high) {
         label = 'Dalam rentang tipikal';
         tone = 'ok';
+        glyph = '✓';
       } else if (currentVal > tDef.high) {
         label = 'Di atas rentang tipikal';
         tone = 'neutral';
+        glyph = '↑';
       } else {
         label = 'Di bawah rentang tipikal';
         tone = 'neutral';
+        glyph = '↓';
       }
     }
     return {
       label,
       tone,
+      glyph,
       short: `${fmt(tDef.low)}–${fmt(tDef.high)}`,
       alert: false,
     };
   }
-  return { label: '', tone: 'neutral', short: '', alert: false };
+  return { label: '', tone: 'neutral', glyph: '●', short: '', alert: false };
 }
 
 /**
@@ -96,8 +102,8 @@ export function renderKpi(el, { now, all, filtered, meta }) {
         tipHtml(
           'K2 · Estimasi Okupansi (Hasil)',
           [
-            ['Sensitivitas', `${fmtPct(now.k2Low)} sampai ${fmtPct(now.k2High)} (RR ${lo}–${hi})`],
-            ['Model', `ulasan 12 bln / ${p.REVIEW_RATE} x maks(${p.DEFAULT_STAY}, min_nights) / 365`],
+            ['Sensitivitas', `${fmtPct(now.k2Low)} sampai ${fmtPct(now.k2High)} (RR ${fmtIdNum(lo)}–${fmtIdNum(hi)})`],
+            ['Model', `ulasan 12 bln / ${fmtIdNum(p.REVIEW_RATE)} x maks(${fmtInt(p.DEFAULT_STAY)}, min_nights) / 365`],
             ['Batas atas', `${fmtPct(p.OCC_CAP)} (asumsi Inside Airbnb)`],
             ['Pantauan M3', `${fmtPct(targets[TARGET_KEY.k2]?.low)} sampai ${fmtPct(targets[TARGET_KEY.k2]?.high)}`],
           ],
@@ -108,11 +114,11 @@ export function renderKpi(el, { now, all, filtered, meta }) {
       key: 'k3',
       estimate: true,
       name: 'K3 Pendapatan',
-      value: fmtCompact(now.k3Total),
-      unit: cur,
+      value: fmtCompact(now.k3Mean),
+      unit: `${cur}/listing`,
       delta: filtered && all.k3Total
-        ? `Rata-rata ${fmtCompact(now.k3Mean)}/listing · ${fmtPct((now.k3Total || 0) / all.k3Total)} kota`
-        : `Rata-rata ${fmtCompact(now.k3Mean)} ${cur}/listing`,
+        ? `Total ${fmtCompact(now.k3Total)} ${cur} (${fmtPct((now.k3Total || 0) / all.k3Total)} kota)`
+        : `Total kota ${fmtCompact(now.k3Total)} ${cur}`,
       target: evalTarget(targets[TARGET_KEY.k3], now.k3Mean, (v) => `${fmtCompact(v)}`),
       targetSuffix: '/listing',
       info: () =>
@@ -120,6 +126,7 @@ export function renderKpi(el, { now, all, filtered, meta }) {
           'K3 · Estimasi Pendapatan Tahunan (Hasil)',
           [
             ['Rata-rata / listing', `${fmtCompact(now.k3Mean)} ${cur} / tahun`],
+            ['Total agregat', `${fmtCompact(now.k3Total)} ${cur} / tahun`],
             ['Listing valid', `${fmtInt(now.nRevenue)} (harga di atas 0 hingga ${fmtDec1(p.PRICE_CAP)} ${cur})`],
             ['Rumus', 'okupansi x 365 x harga tayang'],
             ['Pantauan M3', `${fmtCompact(targets[TARGET_KEY.k3]?.low)} sampai ${fmtCompact(targets[TARGET_KEY.k3]?.high)} ${cur} / listing`],
@@ -197,7 +204,7 @@ export function renderKpi(el, { now, all, filtered, meta }) {
         const deltaHtml = it.delta ? `<p class="kpi-delta">${esc(it.delta)}</p>` : '';
         const targetShort = it.target.short ? `${it.target.short}${it.targetSuffix || ''}` : '';
         const statusHtml = it.target.label
-          ? `<p class="kpi-meta"><i class="s-dot is-${it.target.tone}" aria-hidden="true"></i><span class="kpi-meta-st">${esc(it.target.label)}</span><span class="kpi-meta-val">· ${esc(targetShort)}</span></p>`
+          ? `<p class="kpi-meta"><span class="s-mark is-${it.target.tone}" aria-hidden="true">${it.target.glyph}</span><span class="kpi-meta-st">${esc(it.target.label)}</span><span class="kpi-meta-val">· ${esc(targetShort)}</span></p>`
           : '';
         bodyHtml = `<p class="kpi-value${it.target.alert ? ' is-alert' : ''}">${esc(it.value)}<small>${esc(it.unit)}</small></p>${deltaHtml}${statusHtml}`;
       }

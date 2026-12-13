@@ -19,7 +19,7 @@ export function createAvailabilityPanel(root, { meta, actions }) {
   const minN = meta.parameters.PRIVACY_MIN_CELL_N;
   const panel = createPanel(root, {
     id: 'v6',
-    title: 'Sebaran ketersediaan 365 hari ke depan',
+    title: 'Sebaran ketersediaan 365 hari ke depan (Sep 2026)',
     unit: 'persen listing dalam tiap tipe kamar per bin 30 hari (dengan penanda 90 dan 180 hari)',
     source: meta.attribution,
   });
@@ -76,16 +76,19 @@ export function createAvailabilityPanel(root, { meta, actions }) {
     body.innerHTML = '';
     const scaleNote = document.createElement('p');
     scaleNote.className = 'panel-subnote';
-    scaleNote.textContent = 'Tinggi batang berskala relatif terhadap total listing di masing-masing tipe kamar.';
+    scaleNote.textContent = 'Tinggi batang menunjukkan porsi (%) listing pada tiap tipe kamar (bin 30 hari).';
     body.appendChild(scaleNote);
     const width = Math.max(300, body.clientWidth || 540);
-    const margin = { top: 22, right: 16, bottom: 28, left: 10 };
-    const facetH = 92;
+    const margin = { top: 22, right: 20, bottom: 28, left: 38 };
+    const facetH = 96;
     const gapY = 14;
     const totalH = activeRooms.length * facetH + (activeRooms.length - 1) * gapY + 34;
     const iw = width - margin.left - margin.right;
 
-    const x = d3.scaleBand().domain(BINS).range([0, iw]).paddingInner(0.12).paddingOuter(0.02);
+    // Skala linear berbasis batas hari (0–390) agar garis acuan 90 & 180 hari tepat sejajar dengan sumbu X
+    const x = d3.scaleLinear().domain([0, 390]).range([0, iw]);
+    const barGap = 2.5;
+    const barW = Math.max(4, x(30) - x(0) - barGap);
 
     const svg = d3
       .select(body)
@@ -96,23 +99,23 @@ export function createAvailabilityPanel(root, { meta, actions }) {
       .attr('role', 'img')
       .attr('aria-label', 'Histogram ketersediaan 365 hari per tipe kamar dengan penanda 90 dan 180 hari');
 
-    // Garis penanda vertikal 90 dan 180 hari lintas seluruh facet
+    // Garis penanda vertikal 90 dan 180 hari tepat pada batas hari sumbu X
     const refMarks = [
       { day: 90, label: '90 hari' },
       { day: 180, label: '180 hari' },
     ];
     for (const ref of refMarks) {
-      const rx = margin.left + x(ref.day) - (x.step() * x.paddingInner()) / 2;
+      const rx = margin.left + x(ref.day);
       svg
         .append('line')
         .attr('x1', rx)
         .attr('x2', rx)
         .attr('y1', 14)
-        .attr('y2', totalH - 26)
+        .attr('y2', totalH - 22)
         .attr('stroke', INK)
-        .attr('stroke-width', 1.2)
+        .attr('stroke-width', 1.25)
         .attr('stroke-dasharray', '3 3')
-        .attr('opacity', 0.65);
+        .attr('opacity', 0.68);
       svg
         .append('text')
         .attr('class', 'lbl-3 lbl-strong')
@@ -150,14 +153,27 @@ export function createAvailabilityPanel(root, { meta, actions }) {
         .attr('text-anchor', 'end')
         .text(`90+ hr: ${fmtPct(item.share90)} · 180+ hr: ${fmtPct(item.share180)} · n ${fmtInt(item.total)}`);
 
-      const plotTop = 22;
+      const plotTop = 24;
       const plotH = facetH - plotTop - 8;
       const barData = BINS.map((b) => {
         const cnt = item.bins.get(b) || 0;
         return { b, cnt, pct: cnt / item.total };
       });
       const maxPct = d3.max(barData, (d) => d.pct) || 0.3;
-      const y = d3.scaleLinear().domain([0, maxPct]).range([plotTop + plotH, plotTop]);
+      const yTop = Math.ceil((maxPct * 100) / 10) * 0.1 || 0.2;
+      const y = d3.scaleLinear().domain([0, yTop]).range([plotTop + plotH, plotTop]);
+
+      // Skala Y tipis (0% dan puncak) per tipe kamar agar besaran porsi langsung terbaca
+      fg.append('g')
+        .attr('class', 'axis')
+        .call(
+          d3
+            .axisLeft(y)
+            .tickValues([0, yTop])
+            .tickSize(3)
+            .tickSizeOuter(0)
+            .tickFormat((v) => `${Math.round(v * 100)}%`),
+        );
 
       fg.append('line')
         .attr('x1', 0)
@@ -173,13 +189,13 @@ export function createAvailabilityPanel(root, { meta, actions }) {
         .attr('tabindex', 0)
         .attr('role', 'graphics-symbol')
         .attr('aria-label', (d) => `${item.rt}, ${binLabel(d.b)}: ${fmtInt(d.cnt)} listing (${fmtPct(d.pct)})`)
-        .attr('x', (d) => x(d.b))
+        .attr('x', (d) => x(d.b) + barGap / 2)
         .attr('y', (d) => y(d.pct))
-        .attr('width', x.bandwidth())
+        .attr('width', barW)
         .attr('height', (d) => (d.cnt > 0 ? Math.max(1.5, plotTop + plotH - y(d.pct)) : 0))
         .attr('rx', 1.5)
         .attr('fill', col)
-        .attr('fill-opacity', 0.8)
+        .attr('fill-opacity', 0.84)
         .on('pointerenter', (evt, d) => {
           d3.select(evt.currentTarget).attr('fill-opacity', 1);
           showTip(
@@ -192,7 +208,7 @@ export function createAvailabilityPanel(root, { meta, actions }) {
         })
         .on('pointermove', moveTip)
         .on('pointerleave', (evt) => {
-          d3.select(evt.currentTarget).attr('fill-opacity', 0.8);
+          d3.select(evt.currentTarget).attr('fill-opacity', 0.84);
           hideTip();
         })
         .on('focus', (evt, d) => {
@@ -202,11 +218,11 @@ export function createAvailabilityPanel(root, { meta, actions }) {
               ['Jumlah listing', fmtInt(d.cnt)],
               ['Porsi di tipe kamar', fmtPct(d.pct)],
             ]),
-            anchorAt(svg.node(), margin.left + x(d.b) + x.bandwidth() / 2, yOffset + y(d.pct)),
+            anchorAt(svg.node(), margin.left + x(d.b) + barW / 2, yOffset + y(d.pct)),
           );
         })
         .on('blur', (evt) => {
-          d3.select(evt.currentTarget).attr('fill-opacity', 0.8);
+          d3.select(evt.currentTarget).attr('fill-opacity', 0.84);
           hideTip();
         });
     });
@@ -218,8 +234,9 @@ export function createAvailabilityPanel(root, { meta, actions }) {
       .call(
         d3
           .axisBottom(x)
+          .tickValues([0, 60, 90, 120, 180, 240, 300, 360])
           .tickSizeOuter(0)
-          .tickFormat((b) => (b % 60 === 0 || b === 90 ? (b === 360 ? '360+' : String(b)) : '')),
+          .tickFormat((b) => (b === 360 ? '360+ hr' : String(b))),
       );
 
     panel.setNote(

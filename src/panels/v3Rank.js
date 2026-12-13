@@ -55,7 +55,7 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
     const entries = buildEntries(names, nbAgg, metric, minN);
     const shown = entries.filter((e) => e.state === 'value').sort((a, b) => b.value - a.value);
 
-    panel.setTitle(`Peringkat wilayah (${fmtInt(shown.length)}): ${metric.title.toLowerCase()}`);
+    panel.setTitle(`Peringkat wilayah (${fmtInt(shown.length)}, Sep 2026): ${metric.title.toLowerCase()}`);
     panel.setUnit(`${metric.unit} · n = ${metric.nWord}`);
 
     if (!shown.length) {
@@ -84,9 +84,12 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
     hdr.innerHTML = `<span class="rank-bench-refs">${refItems.join('')}</span><span class="panel-hint">Klik baris untuk menyaring</span>`;
     body.appendChild(hdr);
 
+    const scrollWrap = document.createElement('div');
+    scrollWrap.className = 'rank-scroll-wrap';
     const scroller = document.createElement('div');
     scroller.className = 'rank-scroll';
-    body.appendChild(scroller);
+    scrollWrap.appendChild(scroller);
+    body.appendChild(scrollWrap);
 
     const width = Math.max(290, (body.clientWidth || 420) - 10);
     const compact = width < 400;
@@ -108,28 +111,6 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
       .attr('height', height)
       .attr('role', 'group')
       .attr('aria-label', `Peringkat ${shown.length} wilayah menurut ${metric.title.toLowerCase()}`);
-
-    // Garis acuan kota & target M3 vertikal putus-putus di belakang batang
-    if (bench != null && maxVal > 0) {
-      const bx = barX + x(bench.value);
-      svg
-        .append('line')
-        .attr('class', 'rank-bench-rule')
-        .attr('x1', bx)
-        .attr('x2', bx)
-        .attr('y1', 2)
-        .attr('y2', height - 4);
-    }
-    if (target != null && maxVal > 0) {
-      const tx = barX + x(target.value);
-      svg
-        .append('line')
-        .attr('class', 'rank-bench-rule is-target')
-        .attr('x1', tx)
-        .attr('x2', tx)
-        .attr('y1', 2)
-        .attr('y2', height - 4);
-    }
 
     const rows = svg
       .selectAll('g.row')
@@ -196,6 +177,19 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
       .attr('text-anchor', 'end')
       .attr('y', 14)
       .text((d) => `n ${fmtInt(d.n)}`);
+
+    // Garis acuan kota & target M3 diletakkan di atas batang dengan halo putih tipis agar selalu kontras
+    const refLayer = svg.append('g').attr('pointer-events', 'none');
+    if (bench != null && maxVal > 0) {
+      const bx = barX + x(bench.value);
+      refLayer.append('line').attr('class', 'rank-bench-halo').attr('x1', bx).attr('x2', bx).attr('y1', 2).attr('y2', height - 4);
+      refLayer.append('line').attr('class', 'rank-bench-rule').attr('x1', bx).attr('x2', bx).attr('y1', 2).attr('y2', height - 4);
+    }
+    if (target != null && maxVal > 0) {
+      const tx = barX + x(target.value);
+      refLayer.append('line').attr('class', 'rank-bench-halo').attr('x1', tx).attr('x2', tx).attr('y1', 2).attr('y2', height - 4);
+      refLayer.append('line').attr('class', 'rank-bench-rule is-target').attr('x1', tx).attr('x2', tx).attr('y1', 2).attr('y2', height - 4);
+    }
 
     const tipFor = (d, rank) =>
       tipHtml(

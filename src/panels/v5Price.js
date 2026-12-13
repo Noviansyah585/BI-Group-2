@@ -20,7 +20,7 @@ export function createPricePanel(root, { meta, actions }) {
 
   const panel = createPanel(root, {
     id: 'v5',
-    title: 'Distribusi harga per malam menurut tipe kamar',
+    title: `Distribusi harga per malam per tipe kamar (${cur}, Sep 2026)`,
     unit: `${cur} per malam (harga tayang; lebar bin ${binW}, dipotong di batas atas ${fmtDec1(cap)})`,
     source: meta.attribution,
   });
@@ -56,11 +56,34 @@ export function createPricePanel(root, { meta, actions }) {
 
     const body = panel.body;
     body.innerHTML = '';
+
+    // Hitung total ekor > displayMax terlebih dahulu agar catatan tampil ringkas di atas grafik
+    let tailCount = 0;
+    let totalPriced = 0;
+    for (const item of activeRooms) {
+      totalPriced += item.n;
+      for (const [b, cnt] of item.bins.entries()) {
+        if (b >= displayMax) tailCount += cnt;
+      }
+    }
+
+    const legRow = document.createElement('div');
+    legRow.className = 'keyrow keyrow-split';
+    legRow.innerHTML = `
+      <span class="keyrow-items">
+        <span class="key-item"><i class="key-dash" aria-hidden="true"></i>Median</span>
+        <span class="key-item"><i class="key-swatch key-iqr" aria-hidden="true"></i>Rentang tengah (IQR P25–P75)</span>
+      </span>
+      <span class="panel-hint">${tailCount > 0 ? `Sumbu s.d. ${fmtInt(displayMax)} ${cur} (${fmtInt(tailCount)} ekor s.d. ${fmtDec1(cap)})` : `Batas maks. ${fmtDec1(cap)} ${cur}`}</span>
+    `;
+    body.appendChild(legRow);
+
     const width = Math.max(300, body.clientWidth || 540);
     const margin = { top: 24, right: 34, bottom: 26, left: 10 };
     const facetH = 92;
     const gapY = 14;
-    const totalH = activeRooms.length * facetH + (activeRooms.length - 1) * gapY + 26;
+    const topAxisH = 22;
+    const totalH = topAxisH + activeRooms.length * facetH + (activeRooms.length - 1) * gapY + 26;
     const iw = width - margin.left - margin.right;
 
     const binsDomain = d3.range(0, displayMax, binW);
@@ -75,10 +98,17 @@ export function createPricePanel(root, { meta, actions }) {
       .attr('role', 'img')
       .attr('aria-label', `Histogram distribusi harga per malam menurut tipe kamar dalam ${cur}`);
 
-    let tailCount = 0;
+    const fmtPriceTick = (v) => (v === displayMax ? `${fmtInt(v)}${tailCount > 0 ? '+' : ''} ${cur}` : fmtInt(v));
+
+    // Sumbu X atas ringkas agar skala CAD langsung terbaca tanpa menggulir ke bawah
+    svg
+      .append('g')
+      .attr('class', 'axis')
+      .attr('transform', `translate(${margin.left},${topAxisH - 4})`)
+      .call(d3.axisTop(x).ticks(6).tickSizeOuter(0).tickFormat(fmtPriceTick));
 
     activeRooms.forEach((item, idx) => {
-      const yOffset = idx * (facetH + gapY);
+      const yOffset = topAxisH + idx * (facetH + gapY);
       const fg = svg.append('g').attr('transform', `translate(${margin.left},${yOffset})`);
       const col = ROOM_COLOR[item.rt];
       const textCol = ROOM_TEXT[item.rt];
@@ -111,19 +141,15 @@ export function createPricePanel(root, { meta, actions }) {
         .attr('x', iw)
         .attr('y', 14)
         .attr('text-anchor', 'end')
-        .text(`Median ${fmtDec1(item.med)} · IQR ${fmtInt(item.p25)}–${fmtInt(item.p75)} · n ${fmtInt(item.n)}`);
+        .text(`Median ${fmtDec1(item.med)} ${cur} · IQR ${fmtInt(item.p25)}–${fmtInt(item.p75)} ${cur} · n ${fmtInt(item.n)}`);
 
       const plotTop = 22;
       const plotH = facetH - plotTop - 8;
 
-      // Hitung porsi per bin sampai displayMax; kumpulkan ekor > displayMax
       const barData = binsDomain.map((b) => {
         const cnt = item.bins.get(b) || 0;
         return { b, cnt, pct: cnt / item.n };
       });
-      for (const [b, cnt] of item.bins.entries()) {
-        if (b >= displayMax) tailCount += cnt;
-      }
 
       const maxPct = d3.max(barData, (d) => d.pct) || 0.2;
       const y = d3.scaleLinear().domain([0, maxPct]).range([plotTop + plotH, plotTop]);
@@ -217,23 +243,14 @@ export function createPricePanel(root, { meta, actions }) {
       .append('g')
       .attr('class', 'axis')
       .attr('transform', `translate(${margin.left},${totalH - 22})`)
-      .call(
-        d3
-          .axisBottom(x)
-          .ticks(6)
-          .tickSizeOuter(0)
-          .tickFormat((v) => {
-            if (v === displayMax) return `${fmtInt(v)}${tailCount > 0 ? '+' : ''} ${cur}`;
-            return fmtInt(v);
-          }),
-      );
+      .call(d3.axisBottom(x).ticks(6).tickSizeOuter(0).tickFormat(fmtPriceTick));
 
     const tailNote =
       tailCount > 0
         ? ` Sumbu ditampilkan sampai ${fmtInt(displayMax)} ${cur} agar badan distribusi terbaca jelas; terdapat ${fmtInt(tailCount)} listing di rentang ${fmtInt(displayMax)}–${fmtDec1(cap)} ${cur}.`
         : '';
     panel.setNote(
-      `Garis putus-putus menandai median (aproksimasi dari bin lebar ${binW}, galat maksimum 1 bin); pita lembut menandai rentang antarkuartil (P25–P75).${tailNote}`,
+      `Mencakup ${fmtInt(totalPriced)} listing berharga valid (di atas 0 sampai ${fmtDec1(cap)} ${cur}; listing tanpa harga dikeluarkan). Garis putus-putus menandai median (aproksimasi bin ${binW} ${cur}); pita lembut menandai IQR (P25–P75).${tailNote}`,
     );
 
     panel.setTable({
