@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { buildEntries, METRIC_ORDER } from '../data/metrics.js';
-import { fmtInt } from '../utils/format.js';
+import { animMs, fmtInt } from '../utils/format.js';
 import { INK } from '../utils/palette.js';
 
 /** Skala warna sekuensial coral khas Airbnb (5 tingkat, berbasis luminansi & aman buta warna). */
@@ -53,7 +53,7 @@ const ICON_RESET = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" 
 export function createMapPanel(root, { metrics, meta, nbNames, geo, actions }) {
   const controls = `<div class="seg" role="group" aria-label="Metrik peta dan peringkat wilayah">${METRIC_ORDER.map(
     (id) => `<button type="button" data-metric="${id}" aria-pressed="false">${metrics[id].tab}</button>`,
-  ).join('')}</div><span class="panel-hint">Klik wilayah untuk menyaring</span>`;
+  ).join('')}</div>`;
 
   const panel = createPanel(root, {
     id: 'v2',
@@ -80,14 +80,31 @@ export function createMapPanel(root, { metrics, meta, nbNames, geo, actions }) {
     panel.root.querySelectorAll('[data-metric]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.metric === metric.id));
     });
-    panel.setTitle(`Peta wilayah (Sep 2026): ${metric.title.toLowerCase()}`);
-    panel.setUnit(`140 wilayah resmi · ${metric.unit}`);
-
     const entries = buildEntries(nbNames, nbAgg, metric, minN);
     const entryByName = new Map(entries.map((e) => [e.name, e]));
-    const validVals = entries
-      .filter((e) => e.state === 'value' && Number.isFinite(e.value))
-      .map((e) => e.value);
+    const validEntries = entries.filter((e) => e.state === 'value' && Number.isFinite(e.value)).sort((a, b) => b.value - a.value);
+    const validVals = validEntries.map((e) => e.value);
+
+    panel.setSubtitle(`Peta choropleth 140 wilayah (Sep 2026): ${metric.title.toLowerCase()}`);
+    if (st.neighbourhood !== 'ALL') {
+      const selIdx = validEntries.findIndex((e) => e.name === st.neighbourhood);
+      const selEntry = selIdx >= 0 ? validEntries[selIdx] : null;
+      if (selEntry) {
+        panel.setTitle(
+          `${st.neighbourhood} mencatat ${metric.tab} ${metric.fmt(selEntry.value)} (peringkat ${selIdx + 1} dari ${fmtInt(validEntries.length)})`,
+        );
+      } else {
+        panel.setTitle(`Peta wilayah (Sep 2026): ${metric.title.toLowerCase()}`);
+      }
+    } else if (validEntries.length) {
+      const top = validEntries[0];
+      panel.setTitle(
+        `${top.name} mencatat ${metric.tab} tertinggi (${metric.fmt(top.value)}, n ${fmtInt(top.n)}) di antara ${fmtInt(validEntries.length)} wilayah`,
+      );
+    } else {
+      panel.setTitle(`Peta wilayah (Sep 2026): ${metric.title.toLowerCase()}`);
+    }
+    panel.setUnit(`140 wilayah resmi · ${metric.unit}`);
 
     const body = panel.body;
     body.innerHTML = '';
@@ -202,7 +219,7 @@ export function createMapPanel(root, { metrics, meta, nbNames, geo, actions }) {
       .join('path')
       .attr('class', 'nb-poly hit')
       .attr('d', path)
-      .attr('fill', (d) => fillFor(d.properties.neighbourhood))
+      .attr('fill', NO_DATA_FILL)
       .attr('stroke', (d) => (isSel(d.properties.neighbourhood) ? INK : '#ffffff'))
       .attr('stroke-width', (d) => (isSel(d.properties.neighbourhood) ? 2 : 0.65))
       .attr('opacity', (d) => (st.neighbourhood === 'ALL' || isSel(d.properties.neighbourhood) ? 1 : 0.42))
@@ -268,6 +285,12 @@ export function createMapPanel(root, { metrics, meta, nbNames, geo, actions }) {
     if (st.neighbourhood !== 'ALL') {
       paths.filter((f) => isSel(f.properties.neighbourhood)).raise();
     }
+
+    paths
+      .transition()
+      .duration(animMs(280))
+      .ease(d3.easeCubicOut)
+      .attr('fill', (d) => fillFor(d.properties.neighbourhood));
 
     // Label 5 kawasan besar Toronto (orientasi geografis halus)
     const labelLayer = viewport.append('g').attr('pointer-events', 'none');

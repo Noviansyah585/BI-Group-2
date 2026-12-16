@@ -1,7 +1,7 @@
 import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
-import { fmtAxisCompact, fmtInt, fmtYm, MONTHS_LONG, MONTHS_SHORT } from '../utils/format.js';
+import { animMs, fmtAxisCompact, fmtCompact, fmtInt, fmtYm, MONTHS_LONG, MONTHS_SHORT } from '../utils/format.js';
 import { INK_2, ROOM_COLOR, ROOM_ORDER, ROOM_TEXT, SERIES_ALT } from '../utils/palette.js';
 
 const DEFAULT_START_YEAR = 2019;
@@ -158,12 +158,13 @@ export function createReviewsPanel(root, { meta, actions }) {
   }
 
   function drawTimeline(rows, st, yf, yt) {
-    panel.setTitle(`Aktivitas ulasan per bulan menurut tipe kamar (${yf}–${yt})`);
     const rooms = ROOM_ORDER.filter((rt) => st.roomType === 'ALL' || rt === st.roomType);
     const byRoom = new Map(rooms.map((rt) => [rt, new Map()]));
+    const byMonthTotal = new Map();
     for (const r of rows) {
       const m = byRoom.get(r.room_type);
       if (m) m.set(r.ym, (m.get(r.ym) || 0) + r.reviews);
+      byMonthTotal.set(r.ym, (byMonthTotal.get(r.ym) || 0) + r.reviews);
     }
     const first = d3.min(rows, (r) => r.ym);
     const lastRow = d3.max(rows, (r) => r.ym);
@@ -177,6 +178,17 @@ export function createReviewsPanel(root, { meta, actions }) {
       .filter((s) => s.total > 0);
 
     const hasPartialEnd = partial && lastRow === lastYm;
+    const completeMonths = [...byMonthTotal.entries()].filter(([ym]) => !(partial && ym === lastYm));
+    const peakPair = (completeMonths.length ? completeMonths : [...byMonthTotal.entries()]).sort((a, b) => b[1] - a[1])[0];
+    const leadSeries = series.slice().sort((a, b) => b.total - a.total)[0];
+    if (peakPair && leadSeries) {
+      panel.setTitle(
+        `Aktivitas ulasan memuncak pada ${fmtYm(peakPair[0])} (${fmtCompact(peakPair[1])}), didominasi ${leadSeries.key}`,
+      );
+    } else {
+      panel.setTitle(`Aktivitas ulasan per bulan menurut tipe kamar (${yf}–${yt})`);
+    }
+    panel.setSubtitle(`Tren aktivitas ulasan per bulan menurut tipe kamar (${yf}–${yt})`);
     const inlineCue = hasPartialEnd
       ? `Hanya mencakup listing aktif pada Sep 2026 (bias penyintas). Garis putus-putus menandai ${fmtYm(lastYm)} parsial s.d. ${lastDay} Sep.`
       : 'Hanya mencakup listing yang masih aktif pada Sep 2026 (bias penyintas).';
@@ -208,31 +220,33 @@ export function createReviewsPanel(root, { meta, actions }) {
     g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(5).tickFormat(fmtAxisCompact).tickSizeOuter(0));
 
     const line = d3.line().x((d) => x(d.date)).y((d) => y(d.v));
+    const dur = animMs(340);
     for (const s of series) {
+      const targetVals = hasPartialEnd && s.values.length >= 2 ? s.values.slice(0, -1) : s.values;
+      const pMain = g
+        .append('path')
+        .datum(targetVals)
+        .attr('fill', 'none')
+        .attr('stroke', ROOM_COLOR[s.key])
+        .attr('stroke-width', 2)
+        .attr('stroke-linejoin', 'round')
+        .attr('d', line);
+      if (dur > 0) {
+        pMain.attr('opacity', 0).transition().duration(dur).ease(d3.easeCubicOut).attr('opacity', 1);
+      }
       if (hasPartialEnd && s.values.length >= 2) {
-        g.append('path')
-          .datum(s.values.slice(0, -1))
-          .attr('fill', 'none')
-          .attr('stroke', ROOM_COLOR[s.key])
-          .attr('stroke-width', 2)
-          .attr('stroke-linejoin', 'round')
-          .attr('d', line);
-        g.append('path')
+        const pPart = g
+          .append('path')
           .datum(s.values.slice(-2))
           .attr('fill', 'none')
           .attr('stroke', ROOM_COLOR[s.key])
           .attr('stroke-width', 1.8)
           .attr('stroke-dasharray', '4 3')
-          .attr('opacity', 0.72)
+          .attr('opacity', dur > 0 ? 0 : 0.72)
           .attr('d', line);
-      } else {
-        g.append('path')
-          .datum(s.values)
-          .attr('fill', 'none')
-          .attr('stroke', ROOM_COLOR[s.key])
-          .attr('stroke-width', 2)
-          .attr('stroke-linejoin', 'round')
-          .attr('d', line);
+        if (dur > 0) {
+          pPart.transition().duration(dur).ease(d3.easeCubicOut).attr('opacity', 0.72);
+        }
       }
     }
 
@@ -314,9 +328,13 @@ export function createReviewsPanel(root, { meta, actions }) {
   }
 
   function drawYears(rows, st, yf, yt) {
-    panel.setTitle(`Aktivitas ulasan antartahun (${yf}–${yt})`);
     const byYM = new Map();
-    for (const r of rows) byYM.set(r.ym, (byYM.get(r.ym) || 0) + r.reviews);
+    const byMonth = new Map();
+    for (const r of rows) {
+      byYM.set(r.ym, (byYM.get(r.ym) || 0) + r.reviews);
+      const m = Number(r.ym.slice(5, 7));
+      byMonth.set(m, (byMonth.get(m) || 0) + r.reviews);
+    }
     const years = d3.range(yf, yt + 1).filter((yr) => [...byYM.keys()].some((k) => k.startsWith(String(yr))));
     const val = (yr, m) => byYM.get(`${yr}-${String(m).padStart(2, '0')}`) || 0;
     const series = years.map((yr) => ({
@@ -325,6 +343,9 @@ export function createReviewsPanel(root, { meta, actions }) {
     }));
 
     const latest = years[years.length - 1];
+    const peakM = [...byMonth.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 8;
+    panel.setTitle(`Pola musiman ulasan konsisten memuncak pada bulan ${MONTHS_LONG[peakM - 1]} (${yf}–${yt})`);
+    panel.setSubtitle(`Perbandingan musiman aktivitas ulasan antartahun (${yf}–${yt})`);
     const lastYearNum = Number(lastYm.slice(0, 4));
     const lastMonthNum = Number(lastYm.slice(5, 7));
     const hasPartialLatest = partial && latest === lastYearNum;

@@ -19,24 +19,38 @@ function stripTags(html) {
  * - Satuan, detail cakupan filter, dan catatan metodologi tersedia di popover (i).
  * - Di bawah grafik hanya 1 baris tipis sumber wajib Inside Airbnb (+ tag singkat bila mengabaikan filter).
  */
-export function createPanel(root, { id, title, unit = '', controlsHtml = '', note = '', source = '' }) {
+export function createPanel(root, { id, title, unit = '', controlsHtml = '', note = '', source = '', hideTableToggle = false }) {
   root.classList.add('panel');
   root.setAttribute('aria-labelledby', `${id}-title`);
   const tableId = `${id}-table`;
   const controlsBlock = controlsHtml ? `<div class="panel-controls">${controlsHtml}</div>` : '';
+  const tableToggleHtml = hideTableToggle
+    ? ''
+    : `<button type="button" class="btn-link" data-role="toggle-table" aria-expanded="false" aria-controls="${tableId}">Lihat data</button>`;
+  const tableWrapHtml = hideTableToggle
+    ? ''
+    : `
+    <div class="collapse-wrap is-closed panel-table-wrap" data-role="table-wrap">
+      <div class="collapse-inner">
+        <div class="panel-table" id="${tableId}" data-role="table" aria-hidden="true" inert></div>
+      </div>
+    </div>`;
   root.innerHTML = `
     <header class="panel-head">
       <div class="panel-top">
-        <h2 class="panel-title" id="${id}-title">${esc(title)}</h2>
+        <div class="panel-heading">
+          <h2 class="panel-title" id="${id}-title">${esc(title)}</h2>
+          <p class="panel-subtitle" data-role="subtitle" hidden></p>
+        </div>
         <div class="panel-actions">
           <button type="button" class="kpi-info" data-role="info" aria-label="Catatan & cakupan filter ${esc(title)}">${INFO_SVG}</button>
-          <button type="button" class="btn-link" data-role="toggle-table" aria-expanded="false" aria-controls="${tableId}">Lihat data</button>
+          ${tableToggleHtml}
         </div>
       </div>
       ${controlsBlock}
     </header>
     <div class="panel-body" data-role="body"></div>
-    <div class="panel-table" id="${tableId}" data-role="table" hidden></div>
+    ${tableWrapHtml}
     <footer class="panel-foot" data-role="foot" hidden>
       <span class="panel-ignore" data-role="ignore"></span>
     </footer>
@@ -44,6 +58,8 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
 
   const q = (role) => root.querySelector(`[data-role="${role}"]`);
   const body = q('body');
+  const subtitleEl = q('subtitle');
+  const tableWrap = q('table-wrap');
   const tableEl = q('table');
   const toggle = q('toggle-table');
   const infoBtn = q('info');
@@ -77,18 +93,19 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
   }
 
   function paintTable() {
-    if (!tableOpen) return;
+    if (!tableOpen || !tableEl) return;
     if (!tableSpec || !tableSpec.rows.length) {
       tableEl.innerHTML = '<p class="table-empty">Tidak ada baris data pada filter aktif.</p>';
       return;
     }
     const { caption, columns, rows } = tableSpec;
-    const head = columns.map((c) => `<th scope="col"${c.numeric ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('');
+    const colClass = (c) => (c.align === 'center' ? ' class="col-center"' : c.numeric ? ' class="num"' : '');
+    const head = columns.map((c) => `<th scope="col"${colClass(c)}>${esc(c.label)}</th>`).join('');
     const bodyRows = rows
       .map(
         (r) =>
           `<tr>${columns
-            .map((c) => `<td${c.numeric ? ' class="num"' : ''}>${esc(r[c.key] ?? '—')}</td>`)
+            .map((c) => `<td${colClass(c)}>${esc(r[c.key] ?? '—')}</td>`)
             .join('')}</tr>`,
       )
       .join('');
@@ -109,8 +126,9 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
     const rows = [];
     if (metaInfo.unit) rows.push(['Satuan', metaInfo.unit]);
     if (metaInfo.follows.length) rows.push(['Mengikuti filter', metaInfo.follows.map((k) => FILTER_NAME[k]).join(', ')]);
-    if (metaInfo.ignores.includes('neighbourhood')) {
-      rows.push(['Cakupan wilayah', 'Seluruh Toronto (data panel ini tidak dipecah per wilayah)']);
+    if (metaInfo.ignores.length) {
+      const igNames = metaInfo.ignores.map((k) => FILTER_NAME[k] || k).join(' & ');
+      rows.push(['Cakupan tetap', `Tidak dipecah per ${igNames} (menampilkan agregat penuh dimensi tersebut)`]);
     }
     const footNote = [metaInfo.note, metaInfo.extra].filter(Boolean).join(' ');
     showTip(tipHtml(metaInfo.title, rows, footNote), infoBtn);
@@ -121,13 +139,17 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
   infoBtn.addEventListener('mouseleave', hideTip);
   infoBtn.addEventListener('blur', hideTip);
 
-  toggle.addEventListener('click', () => {
-    tableOpen = !tableOpen;
-    toggle.setAttribute('aria-expanded', String(tableOpen));
-    toggle.textContent = tableOpen ? 'Tutup data' : 'Lihat data';
-    tableEl.hidden = !tableOpen;
-    paintTable();
-  });
+  if (toggle && tableEl) {
+    toggle.addEventListener('click', () => {
+      tableOpen = !tableOpen;
+      toggle.setAttribute('aria-expanded', String(tableOpen));
+      toggle.textContent = tableOpen ? 'Tutup data' : 'Lihat data';
+      if (tableOpen) paintTable();
+      if (tableWrap) tableWrap.classList.toggle('is-closed', !tableOpen);
+      tableEl.setAttribute('aria-hidden', String(!tableOpen));
+      tableEl.inert = !tableOpen;
+    });
+  }
 
   return {
     root,
@@ -139,6 +161,11 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
       metaInfo.title = t;
       root.querySelector('.panel-title').textContent = t;
     },
+    setSubtitle: (t) => {
+      if (!subtitleEl) return;
+      subtitleEl.textContent = t || '';
+      subtitleEl.hidden = !t;
+    },
     setScope: ({ follows = [], ignores = [], extra = '' }) => {
       metaInfo.follows = follows;
       metaInfo.ignores = ignores;
@@ -147,9 +174,15 @@ export function createPanel(root, { id, title, unit = '', controlsHtml = '', not
       footEl.hidden = true;
     },
     syncScope: (st) => {
-      const nbActive = st && st.neighbourhood && st.neighbourhood !== 'ALL';
-      if (metaInfo.ignores.includes('neighbourhood') && nbActive) {
-        ignoreEl.textContent = 'Menampilkan seluruh Toronto (data panel ini tidak dipecah per wilayah).';
+      const activeIgnored = [];
+      if (metaInfo.ignores.includes('neighbourhood') && st?.neighbourhood && st.neighbourhood !== 'ALL') {
+        activeIgnored.push('wilayah');
+      }
+      if (metaInfo.ignores.includes('hostSegment') && st?.hostSegment && st.hostSegment !== 'ALL') {
+        activeIgnored.push('segmen host');
+      }
+      if (activeIgnored.length) {
+        ignoreEl.textContent = `Menampilkan cakupan penuh pada dimensi ${activeIgnored.join(' & ')} (data panel ini tidak dipecah per ${activeIgnored.join(' maupun ')}).`;
         footEl.hidden = false;
       } else {
         ignoreEl.textContent = '';

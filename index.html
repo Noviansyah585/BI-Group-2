@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard BI Sewa Jangka Pendek Toronto | Inside Airbnb (Sep 2026)</title>
   <meta name="description" content="Dashboard BI interaktif atas data Inside Airbnb Toronto, snapshot September 2026: listing berpotensi komersial, peta choropleth 140 wilayah, konsentrasi host, harga, ketersediaan, dan lisensi." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" />
   <link rel="stylesheet" href="/src/styles/main.css" />
 </head>
 <body>
@@ -21,16 +24,16 @@
 
       <nav class="sidebar-nav" role="tablist" aria-label="Fokus analisis dashboard">
         <button type="button" class="nav-item" role="tab" data-tab="ringkasan" aria-selected="true" aria-controls="view-ringkasan" id="tab-ringkasan">
-          Ringkasan &amp; Wilayah
+          Ringkasan &amp; Tren
         </button>
         <button type="button" class="nav-item" role="tab" data-tab="komersial" aria-selected="false" aria-controls="view-komersial" id="tab-komersial">
-          Komersial &amp; Host
+          Host &amp; Hubungan
         </button>
         <button type="button" class="nav-item" role="tab" data-tab="ekonomi" aria-selected="false" aria-controls="view-ekonomi" id="tab-ekonomi">
           Harga &amp; Ketersediaan
         </button>
         <button type="button" class="nav-item" role="tab" data-tab="lisensi" aria-selected="false" aria-controls="view-lisensi" id="tab-lisensi">
-          Lisensi &amp; Properti
+          Lisensi &amp; Diagnostik
         </button>
       </nav>
 
@@ -78,38 +81,53 @@
         <div id="app-error" class="app-error" role="alert" hidden></div>
 
         <!-- Headline Insight Dinamis + Panel Lipat Target & Rekomendasi -->
-        <div class="insight-bar">
-          <p class="insight-headline" id="insight-headline" aria-live="polite"></p>
+        <div class="insight-bar" id="insight-bar">
+          <div class="collapse-wrap insight-collapse" id="insight-wrap">
+            <div class="collapse-inner">
+              <p class="insight-headline" id="insight-headline" aria-live="polite"></p>
+            </div>
+          </div>
           <div class="insight-actions">
             <button type="button" class="btn-link insight-toggle" id="btn-targets" aria-expanded="false" aria-controls="targets-drawer">Target &amp; rekomendasi</button>
             <span class="tb-sep" aria-hidden="true"></span>
             <button type="button" class="btn-link" id="btn-kpi-toggle" aria-expanded="true" aria-controls="kpi-section">Sembunyikan KPI</button>
           </div>
         </div>
-        <section class="targets-drawer" id="targets-drawer" aria-label="Ringkasan target pengawasan dan rekomendasi" hidden></section>
+        <div class="collapse-wrap is-closed targets-wrap" id="targets-wrap">
+          <div class="collapse-inner">
+            <section class="targets-drawer" id="targets-drawer" aria-label="Ringkasan target pengawasan dan rekomendasi" aria-hidden="true" inert></section>
+          </div>
+        </div>
 
-        <!-- V0: Strip 6 KPI Tipografi Murni -->
-        <section class="kpi-section" id="kpi-section" aria-label="Enam indikator utama">
-          <div id="kpi" class="kpi"></div>
-        </section>
+        <!-- V0: Strip 6 Kartu KPI Bento -->
+        <div class="collapse-wrap kpi-wrap" id="kpi-wrap">
+          <div class="collapse-inner">
+            <section class="kpi-section" id="kpi-section" aria-label="Enam indikator utama">
+              <div id="kpi" class="kpi"></div>
+            </section>
+          </div>
+        </div>
 
-        <!-- Tab 1: Ringkasan & Wilayah -->
-        <section id="view-ringkasan" class="tab-view" role="tabpanel" aria-label="Ringkasan & Wilayah">
+        <!-- Tab 1: Executive Overview (KPI, Peta Wilayah, Peringkat, & Tren Ulasan) -->
+        <section id="view-ringkasan" class="tab-view" role="tabpanel" aria-label="Ringkasan & Tren">
           <div class="grid grid-divided">
             <section id="panel-v2" class="c-7"></section>
             <section id="panel-v3" class="c-5"></section>
           </div>
-        </section>
-
-        <!-- Tab 2: Komersial & Host -->
-        <section id="view-komersial" class="tab-view" role="tabpanel" aria-label="Komersial & Host" hidden>
-          <div class="grid grid-divided">
-            <section id="panel-v4" class="c-5"></section>
-            <section id="panel-v1" class="c-7"></section>
+          <div class="tab-row-sep">
+            <section id="panel-v1"></section>
           </div>
         </section>
 
-        <!-- Tab 3: Harga & Ketersediaan -->
+        <!-- Tab 2: Analytical View (Segmentasi Host & Hubungan Harga x Okupansi) -->
+        <section id="view-komersial" class="tab-view" role="tabpanel" aria-label="Host & Hubungan" hidden>
+          <div class="grid grid-divided">
+            <section id="panel-v4" class="c-5"></section>
+            <section id="panel-v10" class="c-7"></section>
+          </div>
+        </section>
+
+        <!-- Tab 3: Analytical View (Distribusi Harga & Ketersediaan) -->
         <section id="view-ekonomi" class="tab-view" role="tabpanel" aria-label="Harga & Ketersediaan" hidden>
           <div class="grid grid-divided">
             <section id="panel-v5" class="c-6"></section>
@@ -117,11 +135,14 @@
           </div>
         </section>
 
-        <!-- Tab 4: Lisensi & Properti -->
-        <section id="view-lisensi" class="tab-view" role="tabpanel" aria-label="Lisensi & Properti" hidden>
+        <!-- Tab 4: Detail & Diagnostic (Lisensi, Komposisi Properti, & Kualitas Integrasi Data) -->
+        <section id="view-lisensi" class="tab-view" role="tabpanel" aria-label="Lisensi & Diagnostik" hidden>
           <div class="grid grid-divided">
             <section id="panel-v7" class="c-5"></section>
             <section id="panel-v8" class="c-7"></section>
+          </div>
+          <div class="tab-row-sep">
+            <section id="panel-quality"></section>
           </div>
         </section>
 

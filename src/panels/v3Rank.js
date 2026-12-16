@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { buildEntries } from '../data/metrics.js';
-import { fmtInt } from '../utils/format.js';
+import { animMs, fmtInt } from '../utils/format.js';
 import { ACCENT, INK } from '../utils/palette.js';
 
 function truncate(text, max) {
@@ -55,7 +55,24 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
     const entries = buildEntries(names, nbAgg, metric, minN);
     const shown = entries.filter((e) => e.state === 'value').sort((a, b) => b.value - a.value);
 
-    panel.setTitle(`Peringkat wilayah (${fmtInt(shown.length)}, Sep 2026): ${metric.title.toLowerCase()}`);
+    const bench = cityBenchmark(metric.id, allKpi);
+    const target = metricTarget(metric.id, meta);
+
+    panel.setSubtitle(`Peringkat wilayah (${fmtInt(shown.length)}, Sep 2026): ${metric.title.toLowerCase()}`);
+    if (shown.length && target != null) {
+      const aboveTarget = shown.filter((d) => d.value > target.value).length;
+      panel.setTitle(
+        `${fmtInt(aboveTarget)} dari ${fmtInt(shown.length)} wilayah melampaui batas target ${metric.tab} (${metric.fmt(target.value)})`,
+      );
+    } else if (shown.length) {
+      const hi = shown[0];
+      const lo = shown[shown.length - 1];
+      panel.setTitle(
+        `Rentang ${metric.tab} antarwilayah berkisar ${metric.fmt(lo.value)} sampai ${metric.fmt(hi.value)}`,
+      );
+    } else {
+      panel.setTitle(`Peringkat wilayah (${fmtInt(shown.length)}, Sep 2026)`);
+    }
     panel.setUnit(`${metric.unit} · n = ${metric.nWord}`);
 
     if (!shown.length) {
@@ -67,13 +84,9 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
     const body = panel.body;
     body.innerHTML = '';
 
-    const bench = cityBenchmark(metric.id, allKpi);
-    const target = metricTarget(metric.id, meta);
     const maxVal = Math.max(d3.max(shown, (d) => d.value) || 0, bench?.value || 0, target?.value || 0);
 
-    // Header acuan kota + target M3 + petunjuk klik di atas daftar scroll
-    const hdr = document.createElement('div');
-    hdr.className = 'rank-bench-bar';
+    // Header acuan kota + target M3 di atas daftar scroll
     const refItems = [];
     if (bench != null) {
       refItems.push(`<span class="rank-bench-left"><span class="rank-bench-line" aria-hidden="true"></span><span>${bench.label}: <b>${metric.fmt(bench.value)}</b></span></span>`);
@@ -81,8 +94,12 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
     if (target != null) {
       refItems.push(`<span class="rank-bench-left"><span class="rank-bench-line is-target" aria-hidden="true"></span><span>${target.label}: <b>${metric.fmt(target.value)}</b></span></span>`);
     }
-    hdr.innerHTML = `<span class="rank-bench-refs">${refItems.join('')}</span><span class="panel-hint">Klik baris untuk menyaring</span>`;
-    body.appendChild(hdr);
+    if (refItems.length) {
+      const hdr = document.createElement('div');
+      hdr.className = 'rank-bench-bar';
+      hdr.innerHTML = `<span class="rank-bench-refs">${refItems.join('')}</span>`;
+      body.appendChild(hdr);
+    }
 
     const scrollWrap = document.createElement('div');
     scrollWrap.className = 'rank-scroll-wrap';
@@ -153,15 +170,19 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
       .attr('y', 14)
       .text((d) => truncate(d.name, maxChars));
 
-    rows
+    const dur = animMs(300);
+    const rankBars = rows
       .append('rect')
       .attr('x', barX)
       .attr('y', 4)
       .attr('height', 12)
       .attr('rx', 2)
-      .attr('width', (d) => Math.max(2, x(d.value)))
+      .attr('width', dur > 0 ? 0 : (d) => Math.max(2, x(d.value)))
       .attr('fill', (d) => (st.neighbourhood === d.name ? INK : ACCENT))
       .attr('opacity', (d) => (st.neighbourhood === 'ALL' || st.neighbourhood === d.name ? 0.92 : 0.45));
+    if (dur > 0) {
+      rankBars.transition().duration(dur).ease(d3.easeCubicOut).attr('width', (d) => Math.max(2, x(d.value)));
+    }
 
     rows
       .append('text')
@@ -244,7 +265,7 @@ export function createRankPanel(root, { metrics, meta, nbNames, actions }) {
     panel.setTable({
       caption: `${metric.title}: seluruh ${shown.length} wilayah`,
       columns: [
-        { key: 'rank', label: 'Peringkat', numeric: true },
+        { key: 'rank', label: 'Peringkat', align: 'center' },
         { key: 'name', label: 'Wilayah' },
         { key: 'value', label: metric.title, numeric: true },
         { key: 'n', label: `Dasar (${metric.nWord})`, numeric: true },

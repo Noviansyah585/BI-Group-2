@@ -1,6 +1,6 @@
 # PRD: Dashboard BI Inside Airbnb Toronto (Tugas 1 Business Intelligence, Kelas B)
 
-Versi: 2.2 (diperbarui pada 12 Desember 2026: menyelaraskan Bagian 4, 5, 6, 7, 8, dan 10 dengan implementasi aktual hasil masukan asdos & audit BI — tata letak sidebar 4 tab fokus, V2 Peta Choropleth 140 wilayah + `neighbourhoods.geojson`, acuan target M3 di `meta.json`, filter tahun lokal di V1, serta dropdown wilayah *cascading*). Dokumen ini adalah sumber kebenaran spesifikasi. Agen tidak boleh mengubah KPI, rumus, atau ruang lingkup tanpa persetujuan tim.
+Versi: 2.3 (diperbarui pada 16 Desember 2026: menyelaraskan Bagian 7 dan 10 dengan implementasi aktual hasil audit visual & panduan Tugas Besar — 4 tab `Ringkasan & Tren`, `Host & Hubungan`, `Harga & Ketersediaan`, `Lisensi & Diagnostik`; judul kalimat *insight* dinamis di seluruh panel; V8 batang horizontal 14 kelompok properti; V10 Heatmap Harga × Okupansi aktif; Panel Kualitas Integrasi Level 3; gaya kartu Bento `#F3F4F6` + `#FFFFFF`; tipografi `Plus Jakarta Sans` + `Inter`; toggle lipat KPI; serta tooltip KPI di tab sidebar). Dokumen ini adalah sumber kebenaran spesifikasi. Agen tidak boleh mengubah KPI, rumus, atau ruang lingkup tanpa persetujuan tim.
 
 ## 0. Status verifikasi data (baca dulu)
 
@@ -112,10 +112,11 @@ Filter global: **Tipe kamar** (`room_type`: `Entire home/apt`, `Private room`, `
 | V5 | Distribusi harga per tipe kamar (histogram + garis median & pita IQR P25–P75, terpotong di `PRICE_CAP = 1630.54`) | `cube_listings.json` (`price_bins`) *(cadangan: `hist_price.json`)* | Median dari histogram bin 20 agar konsisten 100% dengan K4 lintas semua filter; catat galat maks 1 bin dan jumlah listing ekor |
 | V6 | Histogram `availability_365` per tipe kamar dengan penanda 90 dan 180 hari | `hist_availability.json` | Catatan: kalender tidak membedakan terpesan dan terblokir |
 | V7 | Status lisensi per tipe kamar atau segmen host (batang bertumpuk 100%) | `license_summary.json` | Bahasa netral (`Tercantum (STR)`, `Tidak tercantum`, `Dikecualikan (Exempt)`, `Lainnya`) |
-| V8 | Treemap komposisi tipe kamar lalu kelompok tipe properti (10 teratas + `"Lainnya"`) | `property_composition.json` | Tanpa donat atau pie |
+| V8 | Diagram batang horizontal terurut komposisi tipe kamar & kelompok properti (14 kelompok termasuk `"Lainnya"` per tipe kamar) | `property_composition.json` | Menggantikan treemap agar seluruh kategori termasuk `Hotel room` & `Shared room` terbaca utuh tanpa terpotong |
 | V9 | *(Could — belum dibangun di UI)* Kurva ke depan: persentase hari tersedia dan rata-rata `minimum_nights` per tanggal untuk 366 hari | `calendar_forward.json` | **Revisi hasil profiling**: `calendar.csv` tidak memuat kolom `price`/`adjusted_price`, sehingga tidak menampilkan kurva harga harian ke depan; catat bahwa ini potret ke depan |
-| V10 | *(Could — belum dibangun di UI)* Heatmap harga (bin) x estimasi okupansi (bin), warna = jumlah listing | `price_occupancy_grid.json` | Agregat, bukan titik |
+| V10 | Heatmap hubungan harga tayang (bin 50 CAD) x estimasi okupansi (pita 10 poin), warna biru-teal = jumlah listing | `price_occupancy_grid.json` | Dibangun di Tab 2 (`Host & Hubungan`) untuk memenuhi jenis visual *hubungan*; agregat bukan titik; sel `n < 5` disembunyikan |
 | V11 | *(Could — belum dibangun di UI)* Skor ulasan rata-rata per wilayah atau tipe kamar | `review_scores.json` | `review_scores_rating` terisi 80,56% (17.764 listing berulasan); wilayah `n < 5` disembunyikan |
+| DQ | Panel Kualitas Integrasi Data (Level 3): ringkasan 4 sumber heterogen (`3 CSV + 1 GeoJSON`), *match rate* 100%, kelengkapan harga, dan audit 0 PII | `meta.json`, `cube_listings.json`, `neighbourhoods.geojson` | Ditempatkan di Tab 4 (`Lisensi & Diagnostik`) sebagai bukti transparansi integrasi Level 3 |
 
 Setiap panel punya judul, satuan, keterangan cakupan filter, tombol `"Lihat data"` (tabel aksesibel), keterangan sumber wajib, dan teks alternatif ringkas.
 
@@ -135,7 +136,7 @@ Validasi: `scripts/validate.py` (`npm run validate`) menghitung ulang semua KPI 
 
 ## 10. Kebutuhan non-fungsional
 
-Desktop 1280 px ke atas, tetap terbaca di 768 px. Warna aman buta warna (palet Okabe-Ito); kontras memadai; tooltip dan filter dapat dioperasikan dengan keyboard. Tidak ada angka yang ditulis tangan di kode. Selama data nyata belum tersambung, tampilkan banner `"DATA CONTOH (MOCK)"`. Waktu muat wajar di koneksi biasa (diukur dengan Lighthouse, target internal tim). Gaya visual sobar dan editorial: latar putih hangat (`#faf8f3`), panel putih berbingkai tipis tanpa bayangan, satu keluarga huruf sans-serif lokal (`IBM Plex Sans`) dengan angka tabular, warna hanya untuk makna (satu warna tiap tipe kamar, sorotan kuadran prioritas pada V2, abu-abu untuk selebihnya), pelabelan langsung alih-alih legenda berlebihan, tanpa gradien, glassmorphism, ikon dekoratif, atau 3D.
+Desktop 1280 px ke atas, tetap terbaca di 768 px. Warna aman buta warna (palet Okabe-Ito terpisah dari coral peringatan target KPI); kontras memadai; simbol status KPI berbeda bentuk (`▲`/`✓`/`↑`/`↓`); tooltip dan filter dapat dioperasikan dengan keyboard. Tidak ada angka yang ditulis tangan di kode. Selama data nyata belum tersambung, tampilkan banner `"DATA CONTOH (MOCK)"`. Waktu muat wajar di koneksi biasa (diukur dengan Lighthouse, target internal tim). Gaya visual sobar dan modern bergaya *Bento surface separation*: latar kanvas abu-abu lembut (`#f3f4f6`), kartu modul putih bersih 1 lapis (`#ffffff`, radius `12px`, border tipis `#e5e7eb`, tanpa kartu-dalam-kartu), pasangan tipografi **`Plus Jakarta Sans`** (judul & angka KPI) dan **`Inter`** (teks UI & data dengan angka tabular, *fallback* lokal `IBM Plex Sans`), judul grafik berupa kalimat *insight* dinamis + subjudul metrik, tombol lipat sidebar & KPI persisten (`localStorage`), tooltip pemetaan KPI pada tiap tab sidebar, serta transisi halus ramah `prefers-reduced-motion`.
 
 ## 11. Risiko
 

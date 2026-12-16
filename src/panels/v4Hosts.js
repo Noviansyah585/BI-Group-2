@@ -2,8 +2,15 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, esc, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { emptyTotals, groupTotals, isHidden, totals } from '../data/aggregate.js';
-import { fmtInt, fmtPct } from '../utils/format.js';
-import { HOST_LABEL, HOST_ORDER, NEUTRAL_BAR, SERIES_ALT } from '../utils/palette.js';
+import { animMs, fmtInt, fmtPct } from '../utils/format.js';
+import { HOST_ORDER, NEUTRAL_BAR, SERIES_ALT } from '../utils/palette.js';
+
+const V4_BAND_LABEL = {
+  '1': 'Host 1 unit',
+  '2-3': 'Host 2–3 unit',
+  '4-9': 'Host 4–9 unit',
+  '10+': 'Host 10+ unit',
+};
 
 /**
  * V4: konsentrasi host. Per pita ukuran host, dua batang: porsi listing dan porsi estimasi pendapatan.
@@ -51,35 +58,33 @@ export function createHostPanel(root, { meta, actions }) {
     const body = panel.body;
     body.innerHTML = '';
 
-    // Kalimat pembuka dihitung dari data, bukan ditulis tangan.
+    // Judul panel sebagai kalimat insight dinamis dihitung dari data
     const top = items[items.length - 1];
-    const lead = document.createElement('p');
-    lead.className = 'chart-lead';
+    panel.setSubtitle('Konsentrasi host menurut pita ukuran listing (Sep 2026)');
     if (!top.hidden && top.n > 0 && top.shareR != null) {
-      lead.innerHTML = `Host dengan <b>${esc(HOST_LABEL[top.seg])}</b> mengelola <b>${fmtPct(top.shareL)}</b> listing dan menyumbang <b>${fmtPct(top.shareR)}</b> estimasi pendapatan pada filter ini.`;
+      panel.setTitle(
+        `${V4_BAND_LABEL[top.seg]} mengelola ${fmtPct(top.shareL)} listing dengan ${fmtPct(top.shareR)} estimasi pendapatan`,
+      );
     } else {
-      lead.textContent = 'Pita host terbesar tidak punya cukup listing untuk diringkas pada filter ini.';
+      panel.setTitle('Konsentrasi host menurut pita ukuran listing (Sep 2026)');
     }
-    body.appendChild(lead);
 
     const keyRow = document.createElement('div');
-    keyRow.className = 'keyrow keyrow-split';
+    keyRow.className = 'keyrow';
     keyRow.innerHTML = `
-      <span class="keyrow-items">
-        <span class="key-item"><i class="key-swatch" style="background:${NEUTRAL_BAR}"></i>Porsi listing</span>
-        <span class="key-item"><i class="key-swatch" style="background:${SERIES_ALT}"></i>Porsi estimasi pendapatan</span>
-      </span>
-      <span class="panel-hint">Klik pita host untuk menyaring</span>
+      <span class="key-item"><i class="key-swatch" style="background:${NEUTRAL_BAR}"></i>Porsi listing</span>
+      <span class="key-item"><i class="key-swatch" style="background:${SERIES_ALT}"></i>Porsi estimasi pendapatan</span>
     `;
     body.appendChild(keyRow);
 
     const width = Math.max(300, body.clientWidth || 440);
     const compact = width < 420;
-    const labelW = compact ? 92 : 112;
-    const bandH = 62;
+    const labelW = compact ? 92 : 106;
+    const bandH = 60;
     const height = items.length * bandH + 6;
     const maxShare = d3.max(items, (d) => Math.max(d.shareL || 0, d.shareR || 0)) || 1;
-    const barMax = Math.max(80, width - labelW - 58);
+    const valuePad = compact ? 104 : 132;
+    const barMax = Math.max(70, width - labelW - valuePad);
     const x = d3.scaleLinear().domain([0, maxShare]).range([0, barMax]);
 
     const svg = d3
@@ -102,8 +107,8 @@ export function createHostPanel(root, { meta, actions }) {
       .attr('aria-pressed', (d) => String(st.hostSegment === d.seg))
       .attr('aria-label', (d) =>
         d.hidden
-          ? `${HOST_LABEL[d.seg]}: n < ${minN}, disembunyikan`
-          : `${HOST_LABEL[d.seg]}: ${fmtPct(d.shareL)} listing, ${fmtPct(d.shareR)} estimasi pendapatan. Tekan Enter untuk menyaring segmen host.`,
+          ? `${V4_BAND_LABEL[d.seg]}: n < ${minN}, disembunyikan`
+          : `${V4_BAND_LABEL[d.seg]}: ${fmtPct(d.shareL)} listing (${fmtInt(d.n)} unit), ${fmtPct(d.shareR)} estimasi pendapatan. Tekan Enter untuk menyaring segmen host.`,
       );
 
     g.append('rect')
@@ -117,33 +122,41 @@ export function createHostPanel(root, { meta, actions }) {
     g.append('text')
       .attr('class', (d) => `lbl${st.hostSegment === d.seg ? ' lbl-strong' : ''}`)
       .attr('x', 8)
-      .attr('y', 25)
-      .text((d) => HOST_LABEL[d.seg]);
-    g.append('text')
-      .attr('class', 'lbl-3')
-      .attr('x', 8)
-      .attr('y', 41)
-      .text((d) => `n ${fmtInt(d.n)} listing`);
+      .attr('y', 29)
+      .attr('dominant-baseline', 'middle')
+      .text((d) => V4_BAND_LABEL[d.seg]);
 
     const bars = [
       { key: 'shareL', y: 12, color: NEUTRAL_BAR, label: 'listing' },
       { key: 'shareR', y: 32, color: SERIES_ALT, label: 'estimasi pendapatan' },
     ];
+    const dur = animMs(300);
     for (const b of bars) {
-      g.filter((d) => !d.hidden && d.n > 0 && d[b.key] != null)
+      const rects = g
+        .filter((d) => !d.hidden && d.n > 0 && d[b.key] != null)
         .append('rect')
         .attr('x', labelW)
         .attr('y', b.y)
         .attr('height', 14)
         .attr('rx', 2)
-        .attr('width', (d) => Math.max(2, x(d[b.key])))
+        .attr('width', dur > 0 ? 0 : (d) => Math.max(2, x(d[b.key])))
         .attr('fill', b.color);
-      g.filter((d) => !d.hidden && d.n > 0 && d[b.key] != null)
+      if (dur > 0) {
+        rects.transition().duration(dur).ease(d3.easeCubicOut).attr('width', (d) => Math.max(2, x(d[b.key])));
+      }
+      const valText = g
+        .filter((d) => !d.hidden && d.n > 0 && d[b.key] != null)
         .append('text')
-        .attr('class', 'lbl lbl-strong')
+        .attr('class', 'lbl')
         .attr('x', (d) => labelW + Math.max(2, x(d[b.key])) + 6)
-        .attr('y', b.y + 11.5)
-        .text((d) => fmtPct(d[b.key]));
+        .attr('y', b.y + 11.5);
+      valText.append('tspan').attr('class', 'lbl-strong').text((d) => fmtPct(d[b.key]));
+      if (b.key === 'shareL') {
+        valText
+          .append('tspan')
+          .attr('class', 'lbl-3')
+          .text((d) => (compact ? ` (${fmtInt(d.n)})` : ` (${fmtInt(d.n)} unit)`));
+      }
     }
     g.filter((d) => d.hidden)
       .append('text')
@@ -160,11 +173,11 @@ export function createHostPanel(root, { meta, actions }) {
 
     const tipFor = (d) =>
       d.hidden
-        ? tipHtml(HOST_LABEL[d.seg], [['Status', `n < ${minN}, disembunyikan`]])
+        ? tipHtml(V4_BAND_LABEL[d.seg], [['Status', `n < ${minN}, disembunyikan`]])
         : tipHtml(
-            HOST_LABEL[d.seg],
+            V4_BAND_LABEL[d.seg],
             [
-              ['Listing', fmtInt(d.n)],
+              ['Jumlah listing', `${fmtInt(d.n)} unit`],
               ['Porsi listing', fmtPct(d.shareL)],
               ['Porsi estimasi pendapatan', fmtPct(d.shareR)],
             ],
@@ -197,12 +210,12 @@ export function createHostPanel(root, { meta, actions }) {
       caption: 'Konsentrasi host per pita ukuran',
       columns: [
         { key: 'seg', label: 'Pita host' },
-        { key: 'n', label: 'Listing', numeric: true },
+        { key: 'n', label: 'Jumlah listing', numeric: true },
         { key: 'l', label: 'Porsi listing', numeric: true },
         { key: 'r', label: 'Porsi estimasi pendapatan', numeric: true },
       ],
       rows: items.map((d) => ({
-        seg: HOST_LABEL[d.seg],
+        seg: V4_BAND_LABEL[d.seg],
         n: d.hidden ? `n < ${minN}` : fmtInt(d.n),
         l: d.hidden ? 'disembunyikan' : fmtPct(d.shareL),
         r: d.hidden ? 'disembunyikan' : fmtPct(d.shareR),

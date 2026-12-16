@@ -5,8 +5,8 @@ const CORE_FILES = {
 };
 
 const TAB_FILES = {
-  ringkasan: {},
-  komersial: { monthly: 'monthly_reviews.json' },
+  ringkasan: { monthly: 'monthly_reviews.json' },
+  komersial: { priceOcc: 'price_occupancy_grid.json' },
   ekonomi: { availability: 'hist_availability.json' },
   lisensi: {
     license: 'license_summary.json',

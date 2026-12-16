@@ -60,7 +60,7 @@ function evalTarget(tDef, currentVal, fmt) {
  * Nol pill/badge: status target M3 ditandai titik semantik 6px + 1 baris teks bersih.
  * Detail definisi, sensitivitas, dan model estimasi tersedia di popover ikon info.
  */
-export function renderKpi(el, { now, all, filtered, meta }) {
+export function renderKpi(el, { now, all, filtered, meta, animateEnter = false }) {
   const minN = meta.parameters.PRIVACY_MIN_CELL_N;
   const cur = meta.currency_label;
   const p = meta.parameters;
@@ -191,7 +191,7 @@ export function renderKpi(el, { now, all, filtered, meta }) {
   const infoMap = new Map(items.map((it) => [it.key, it.info]));
 
   el.innerHTML = items
-    .map((it) => {
+    .map((it, idx) => {
       const estTag = it.estimate ? '<span class="kpi-est">Estimasi</span>' : '';
       const infoBtn = `<button type="button" class="kpi-info" data-info="${it.key}" aria-label="Detail ${esc(it.name)}">${INFO_SVG}</button>`;
 
@@ -210,7 +210,7 @@ export function renderKpi(el, { now, all, filtered, meta }) {
       }
 
       return `
-        <article class="kpi-item" aria-label="${esc(it.name)}">
+        <article class="kpi-item${animateEnter ? ' is-boot' : ''}" style="--stagger:${idx}" aria-label="${esc(it.name)}">
           <div class="kpi-head">
             <h3 class="kpi-name">${esc(it.name)}${estTag}</h3>
             ${infoBtn}

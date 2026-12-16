@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { isHidden } from '../data/aggregate.js';
-import { fmtInt, fmtPct } from '../utils/format.js';
+import { animMs, fmtInt, fmtPct } from '../utils/format.js';
 import { ROOM_COLOR, ROOM_ORDER } from '../utils/palette.js';
 
 function displayPropName(d) {
@@ -60,6 +60,16 @@ export function createCompositionPanel(root, { meta, actions }) {
     }
 
     const items = [...byKey.values()].filter((d) => d.n > 0).sort((a, b) => b.n - a.n);
+    panel.setSubtitle('Komposisi tipe kamar & kelompok properti (Sep 2026)');
+    if (items.length >= 2) {
+      panel.setTitle(
+        `${displayPropName(items[0])} (${fmtPct(items[0].n / total)}) dan ${displayPropName(items[1])} (${fmtPct(items[1].n / total)}) mendominasi pasokan`,
+      );
+    } else if (items.length === 1) {
+      panel.setTitle(`${displayPropName(items[0])} mencakup ${fmtInt(items[0].n)} listing pada filter aktif`);
+    } else {
+      panel.setTitle('Komposisi tipe kamar & properti (Sep 2026)');
+    }
 
     const body = panel.body;
     body.innerHTML = '';
@@ -67,8 +77,6 @@ export function createCompositionPanel(root, { meta, actions }) {
     // Legenda ringkas tipe kamar di atas grafik
     const keyRow = document.createElement('div');
     keyRow.className = 'keyrow';
-    keyRow.style.marginTop = '0';
-    keyRow.style.marginBottom = '10px';
     keyRow.innerHTML = ROOM_ORDER.filter((rt) => byRoom.has(rt))
       .map(
         (rt) =>
@@ -132,15 +140,19 @@ export function createCompositionPanel(root, { meta, actions }) {
 
     rows.append('title').text((d) => `${displayPropName(d)} (${d.rt}): ${fmtInt(d.n)} listing (${fmtPct(d.n / total)})`);
 
-    rows
+    const dur = animMs(300);
+    const propBars = rows
       .append('rect')
       .attr('x', labelW)
       .attr('y', 4)
       .attr('height', 12)
       .attr('rx', 2)
-      .attr('width', (d) => Math.max(3, x(d.n)))
+      .attr('width', dur > 0 ? 0 : (d) => Math.max(3, x(d.n)))
       .attr('fill', (d) => ROOM_COLOR[d.rt])
       .attr('opacity', 0.88);
+    if (dur > 0) {
+      propBars.transition().duration(dur).ease(d3.easeCubicOut).attr('width', (d) => Math.max(3, x(d.n)));
+    }
 
     rows
       .append('text')
