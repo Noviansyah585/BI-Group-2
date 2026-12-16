@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { isHidden } from '../data/aggregate.js';
-import { fmtInt, fmtPct } from '../utils/format.js';
+import { animMs, fmtInt, fmtPct } from '../utils/format.js';
 import { HOST_LABEL, HOST_ORDER, inkOn, LICENSE_COLOR, LICENSE_ORDER, ROOM_ORDER } from '../utils/palette.js';
 
 /**
@@ -65,11 +65,26 @@ export function createLicensePanel(root, { meta, actions }) {
       entry.cats[r.license_category] = (entry.cats[r.license_category] || 0) + r.count;
     }
 
+    panel.setSubtitle(
+      `Status kelengkapan nomor lisensi per ${groupBy === 'room' ? 'tipe kamar' : 'segmen host'} (Sep 2026)`,
+    );
     const items = order.map((k) => byKey.get(k)).filter((d) => d && d.total > 0);
     if (!items.length) {
+      panel.setTitle('Status kelengkapan nomor lisensi (Sep 2026)');
       panel.message('Tidak ada data status lisensi pada kombinasi filter ini.', actions.reset);
       panel.setTable({ caption: 'Status lisensi', columns: [], rows: [] });
       return;
+    }
+
+    const visibleItems = items.filter((d) => !isHidden(d.total, minN));
+    if (visibleItems.length) {
+      const topNoLic = visibleItems
+        .map((d) => ({ label: labelOf(d.key), share: (d.cats['Tidak tercantum'] || 0) / d.total }))
+        .sort((a, b) => b.share - a.share)[0];
+      const prefix = groupBy === 'host' ? `Host ${topNoLic.label}` : topNoLic.label;
+      panel.setTitle(`${prefix} mencatat porsi tanpa nomor lisensi tertinggi (${fmtPct(topNoLic.share)})`);
+    } else {
+      panel.setTitle('Status kelengkapan nomor lisensi (Sep 2026)');
     }
 
     const body = panel.body;
@@ -78,8 +93,6 @@ export function createLicensePanel(root, { meta, actions }) {
     // Kunci warna ringkas di atas batang
     const keyRow = document.createElement('div');
     keyRow.className = 'keyrow';
-    keyRow.style.marginTop = '0';
-    keyRow.style.marginBottom = '10px';
     keyRow.innerHTML = LICENSE_ORDER.map(
       (c) => `<span class="key-item"><i class="key-swatch" style="background:${LICENSE_COLOR[c]}"></i>${c}</span>`,
     ).join('');
@@ -150,6 +163,7 @@ export function createLicensePanel(root, { meta, actions }) {
         return { cat, cnt, share, start, end: acc };
       }).filter((s) => s.cnt > 0);
 
+      const dur = animMs(280);
       for (const s of segs) {
         const sx = labelW + x(s.start);
         const sw = Math.max(1.5, x(s.end) - x(s.start));
@@ -163,11 +177,15 @@ export function createLicensePanel(root, { meta, actions }) {
           .attr('aria-label', `${labelOf(d.key)}, ${s.cat}: ${fmtPct(s.share)} (${fmtInt(s.cnt)} listing)`)
           .attr('x', sx)
           .attr('y', 5)
-          .attr('width', sw)
+          .attr('width', dur > 0 ? 0 : sw)
           .attr('height', 24)
           .attr('fill', fill)
           .attr('stroke', '#ffffff')
           .attr('stroke-width', 0.8);
+
+        if (dur > 0) {
+          rect.transition().duration(dur).ease(d3.easeCubicOut).attr('width', sw);
+        }
 
         const tip = () =>
           tipHtml(

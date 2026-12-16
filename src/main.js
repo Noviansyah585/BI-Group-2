@@ -1,4 +1,4 @@
-import { esc } from './components/tooltip.js';
+import { esc, hideTip, showTip, tipHtml } from './components/tooltip.js';
 import { filterCube, groupTotals, isHidden, kpiValues, totals } from './data/aggregate.js';
 import { hasTabData, loadInitial, loadTabData } from './data/loader.js';
 import { makeMetrics, METRIC_ORDER } from './data/metrics.js';
@@ -11,6 +11,8 @@ import { createPricePanel } from './panels/v5Price.js';
 import { createAvailabilityPanel } from './panels/v6Availability.js';
 import { createLicensePanel } from './panels/v7License.js';
 import { createCompositionPanel } from './panels/v8Treemap.js';
+import { createPriceOccPanel } from './panels/v10PriceOcc.js';
+import { createDataQualityPanel } from './panels/vDataQuality.js';
 import {
   getState,
   hasActiveFilters,
@@ -22,10 +24,49 @@ import {
   toggleHostSegment,
   toggleNeighbourhood,
 } from './state/store.js';
-import { fmtDec1, fmtInt, fmtPct, localizeMetaNote } from './utils/format.js';
+import { fmtDec1, fmtInt, fmtPct, localizeMetaNote, setAnimSuppressed } from './utils/format.js';
 import { HOST_LABEL, HOST_ORDER, ROOM_ORDER } from './utils/palette.js';
 
 const TAB_ORDER = ['ringkasan', 'komersial', 'ekonomi', 'lisensi'];
+
+const TAB_INFO = {
+  ringkasan: {
+    title: 'Tab 1 · Ringkasan & Tren (Executive Overview)',
+    rows: [
+      ['KPI dibahas', 'K1, K2 (Est.), K4, K6 & Tren'],
+      ['Tujuan', 'T1–T2 · Sebaran spasial & arah permintaan'],
+      ['Panel', 'V2 Peta, V3 Peringkat, V1 Tren Ulasan'],
+    ],
+    note: 'Menjawab: di wilayah mana listing komersial terkonsentrasi dan bagaimana tren aktivitas ulasan dari waktu ke waktu?',
+  },
+  komersial: {
+    title: 'Tab 2 · Host & Hubungan (Analytical View)',
+    rows: [
+      ['KPI dibahas', 'K1, K2 (Est.), K3 (Est.), K4'],
+      ['Tujuan', 'T1–T2 · Segmentasi host & pola harga-okupansi'],
+      ['Panel', 'V4 Konsentrasi Host, V10 Heatmap Harga x Okupansi'],
+    ],
+    note: 'Menjawab: seberapa besar porsi unit & pendapatan dikuasai host multi-listing, serta di kisaran harga mana okupansi paling padat?',
+  },
+  ekonomi: {
+    title: 'Tab 3 · Harga & Ketersediaan (Analytical View)',
+    rows: [
+      ['KPI dibahas', 'K4 Median Harga, K5 Ketersediaan 365 Hr'],
+      ['Tujuan', 'T3–T4 · Penetapan harga & komitmen ketersediaan'],
+      ['Panel', 'V5 Distribusi Harga, V6 Ketersediaan 365 Hari'],
+    ],
+    note: 'Menjawab: bagaimana perbedaan harga tipikal antar tipe kamar dan tipe mana yang dibuka 90+ hingga 180+ hari?',
+  },
+  lisensi: {
+    title: 'Tab 4 · Lisensi & Diagnostik (Detail / Diagnostic)',
+    rows: [
+      ['KPI dibahas', 'K6 Tanpa Nomor Lisensi & Kualitas Data'],
+      ['Tujuan', 'T5 · Kelengkapan registrasi STR & validitas ETL'],
+      ['Panel', 'V7 Status Lisensi, V8 Properti, Kualitas Integrasi'],
+    ],
+    note: 'Menjawab: segmen mana yang paling banyak belum mencantumkan nomor lisensi, properti apa yang dominan, dan seberapa bersih integrasi datanya?',
+  },
+};
 
 const dom = {
   shell: document.getElementById('app-shell'),
@@ -43,10 +84,14 @@ const dom = {
   clrNb: document.getElementById('clr-nb'),
   filterCount: document.getElementById('filter-count'),
   btnReset: document.getElementById('btn-reset'),
+  insightBar: document.getElementById('insight-bar'),
+  insightWrap: document.getElementById('insight-wrap'),
   insight: document.getElementById('insight-headline'),
   btnTargets: document.getElementById('btn-targets'),
   btnKpiToggle: document.getElementById('btn-kpi-toggle'),
+  targetsWrap: document.getElementById('targets-wrap'),
   targetsDrawer: document.getElementById('targets-drawer'),
+  kpiWrap: document.getElementById('kpi-wrap'),
   kpiSection: document.getElementById('kpi-section'),
   kpi: document.getElementById('kpi'),
   footerAttr: document.getElementById('footer-attr'),
@@ -68,6 +113,8 @@ const dom = {
     v6: document.getElementById('panel-v6'),
     v7: document.getElementById('panel-v7'),
     v8: document.getElementById('panel-v8'),
+    v10: document.getElementById('panel-v10'),
+    quality: document.getElementById('panel-quality'),
   },
 };
 
@@ -228,24 +275,47 @@ function buildFilterControls(data) {
   dom.btnReset.addEventListener('click', resetFilters);
 
   dom.navTabs.forEach((btn) => {
-    btn.addEventListener('click', () => setState({ tab: btn.dataset.tab }));
+    const info = TAB_INFO[btn.dataset.tab];
+    const openTabTip = () => {
+      if (!info) return;
+      const b = btn.getBoundingClientRect();
+      const horizontalNav = window.innerWidth <= 960;
+      showTip(
+        tipHtml(info.title, info.rows, info.note),
+        horizontalNav
+          ? { clientX: b.left + b.width / 2, clientY: b.bottom + 8 }
+          : { clientX: b.right + 4, clientY: b.top + b.height / 2 },
+      );
+    };
+    btn.addEventListener('mouseenter', openTabTip);
+    btn.addEventListener('focus', openTabTip);
+    btn.addEventListener('mouseleave', hideTip);
+    btn.addEventListener('blur', hideTip);
+    btn.addEventListener('click', () => {
+      hideTip();
+      setState({ tab: btn.dataset.tab });
+    });
   });
 
-  if (dom.btnTargets && dom.targetsDrawer) {
+  if (dom.btnTargets && dom.targetsDrawer && dom.targetsWrap) {
     dom.btnTargets.addEventListener('click', () => {
-      const open = dom.targetsDrawer.hidden;
-      dom.targetsDrawer.hidden = !open;
+      const open = dom.targetsWrap.classList.contains('is-closed');
+      dom.targetsWrap.classList.toggle('is-closed', !open);
+      dom.targetsDrawer.setAttribute('aria-hidden', String(!open));
+      dom.targetsDrawer.inert = !open;
       dom.btnTargets.setAttribute('aria-expanded', String(open));
       dom.btnTargets.textContent = open ? 'Tutup target' : 'Target & rekomendasi';
     });
   }
 
-  if (dom.btnKpiToggle && dom.kpiSection) {
-    const insightBar = dom.insight?.closest('.insight-bar');
+  if (dom.btnKpiToggle && dom.kpiSection && dom.kpiWrap) {
     const applyKpiCollapsed = (collapsed) => {
-      dom.kpiSection.hidden = collapsed;
-      if (dom.insight) dom.insight.hidden = collapsed;
-      if (insightBar) insightBar.classList.toggle('is-kpi-collapsed', collapsed);
+      dom.kpiWrap.classList.toggle('is-closed', collapsed);
+      dom.kpiSection.setAttribute('aria-hidden', String(collapsed));
+      dom.kpiSection.inert = collapsed;
+      if (dom.insightWrap) dom.insightWrap.classList.toggle('is-closed', collapsed);
+      if (dom.insight) dom.insight.setAttribute('aria-hidden', String(collapsed));
+      if (dom.insightBar) dom.insightBar.classList.toggle('is-kpi-collapsed', collapsed);
       dom.btnKpiToggle.setAttribute('aria-expanded', String(!collapsed));
       dom.btnKpiToggle.textContent = collapsed ? 'Tampilkan KPI' : 'Sembunyikan KPI';
     };
@@ -257,7 +327,7 @@ function buildFilterControls(data) {
       /* abaikan bila storage tidak tersedia */
     }
     dom.btnKpiToggle.addEventListener('click', () => {
-      const next = !dom.kpiSection.hidden;
+      const next = !dom.kpiWrap.classList.contains('is-closed');
       applyKpiCollapsed(next);
       try {
         window.localStorage.setItem('bi_kpi_collapsed', next ? '1' : '0');
@@ -268,17 +338,35 @@ function buildFilterControls(data) {
   }
 
   if (dom.btnSidebar && dom.shell && dom.sidebar) {
+    let sidebarFallback = null;
+    const finishSidebarResize = () => {
+      sidebarAnimating = false;
+      if (sidebarFallback) {
+        clearTimeout(sidebarFallback);
+        sidebarFallback = null;
+      }
+      renderAll(getState(), { quiet: true });
+    };
+    dom.shell.addEventListener('transitionend', (e) => {
+      if (e.target === dom.shell && e.propertyName === 'grid-template-columns' && sidebarAnimating) {
+        finishSidebarResize();
+      }
+    });
     const applySidebar = (collapsed) => {
+      sidebarAnimating = true;
       dom.shell.classList.toggle('is-collapsed', collapsed);
       dom.sidebar.setAttribute('aria-hidden', String(collapsed));
+      dom.sidebar.inert = collapsed;
       dom.btnSidebar.setAttribute('aria-expanded', String(!collapsed));
       dom.btnSidebar.setAttribute('aria-label', collapsed ? 'Tampilkan navigasi' : 'Sembunyikan navigasi');
-      requestAnimationFrame(() => renderAll(getState()));
+      if (sidebarFallback) clearTimeout(sidebarFallback);
+      sidebarFallback = setTimeout(finishSidebarResize, 380);
     };
     try {
       if (window.localStorage.getItem('bi_sidebar_collapsed') === '1') {
         dom.shell.classList.add('is-collapsed');
         dom.sidebar.setAttribute('aria-hidden', 'true');
+        dom.sidebar.inert = true;
         dom.btnSidebar.setAttribute('aria-expanded', 'false');
         dom.btnSidebar.setAttribute('aria-label', 'Tampilkan navigasi');
       }
@@ -297,13 +385,28 @@ function buildFilterControls(data) {
   }
 }
 
+let lastActiveTab = null;
+let sidebarAnimating = false;
+let lastKpiKey = '';
+const panelKeys = new Map();
+
 function syncTabs(activeTab) {
   dom.navTabs.forEach((btn) => {
     const on = btn.dataset.tab === activeTab;
     btn.setAttribute('aria-selected', String(on));
   });
+  const changed = lastActiveTab !== null && lastActiveTab !== activeTab;
+  lastActiveTab = activeTab;
   for (const [id, el] of Object.entries(dom.views)) {
-    if (el) el.hidden = id !== activeTab;
+    if (!el) continue;
+    const isNow = id === activeTab;
+    el.hidden = !isNow;
+    el.classList.remove('is-entering');
+    if (isNow && changed) {
+      void el.offsetWidth;
+      el.classList.add('is-entering');
+      el.addEventListener('animationend', () => el.classList.remove('is-entering'), { once: true });
+    }
   }
 }
 
@@ -387,7 +490,7 @@ function ensureTabAndRender(tab) {
     });
 }
 
-function renderAll(st) {
+function renderAll(st, { quiet = false } = {}) {
   if (!app) return;
   const { data, allKpi, nbNames, panels } = app;
   const binW = data.meta.parameters.PRICE_BIN_WIDTH;
@@ -399,40 +502,72 @@ function renderAll(st) {
   const nowKpi = kpiValues(totals(cubeFiltered), binW);
   const nbAgg = groupTotals(filterCube(data.cube, st, ['neighbourhood']), (r) => r.neighbourhood);
   syncFilters(st, nowKpi.n, allKpi.n, nbNames, nbAgg, minN);
-  renderInsightHeadline(nowKpi, st, data.meta, nbAgg);
 
-  renderKpi(dom.kpi, {
-    now: nowKpi,
-    all: allKpi,
-    filtered: hasCubeFilters(st),
-    meta: data.meta,
-  });
+  // KPI & narasi eksekutif persisten lintas tab: hanya diperbarui bila filter kubus benar-benar berubah
+  const kpiKey = `${st.roomType}|${st.hostSegment}|${st.neighbourhood}`;
+  if (kpiKey !== lastKpiKey) {
+    const firstPaint = lastKpiKey === '';
+    lastKpiKey = kpiKey;
+    renderInsightHeadline(nowKpi, st, data.meta, nbAgg);
+    renderKpi(dom.kpi, {
+      now: nowKpi,
+      all: allKpi,
+      filtered: hasCubeFilters(st),
+      meta: data.meta,
+      animateEnter: firstPaint,
+    });
+  }
 
-  if (st.tab === 'ringkasan') {
-    panels.v2.render({ st, nbAgg });
-    panels.v3.render({ st, nbAgg, allKpi });
-  } else if (st.tab === 'komersial') {
-    const hostRows = filterCube(data.cube, st, ['hostSegment']);
-    panels.v4.render({ st, rows: hostRows });
-    if (hasTabData(data, 'komersial')) {
-      panels.v1.render({ st, monthly: data.monthly });
-    } else {
-      ensureTabAndRender('komersial');
+  const widthBucket = Math.round((dom.workspace ? dom.workspace.clientWidth : window.innerWidth) / 4);
+  const renderIfChanged = (key, sig, fn) => {
+    if (panelKeys.get(key) === sig) return;
+    panelKeys.set(key, sig);
+    fn();
+  };
+
+  setAnimSuppressed(quiet);
+  try {
+    if (st.tab === 'ringkasan') {
+      const mapSig = `${st.roomType}|${st.hostSegment}|${st.neighbourhood}|${st.metric}|${widthBucket}`;
+      renderIfChanged('v2', mapSig, () => panels.v2.render({ st, nbAgg }));
+      renderIfChanged('v3', mapSig, () => panels.v3.render({ st, nbAgg, allKpi }));
+      if (hasTabData(data, 'ringkasan')) {
+        const v1Sig = `${st.roomType}|${st.hostSegment}|${st.yearFrom}|${st.yearTo}|${st.neighbourhood !== 'ALL' ? 1 : 0}|${widthBucket}`;
+        renderIfChanged('v1', v1Sig, () => panels.v1.render({ st, monthly: data.monthly }));
+      } else {
+        ensureTabAndRender('ringkasan');
+      }
+    } else if (st.tab === 'komersial') {
+      const hostRows = filterCube(data.cube, st, ['hostSegment']);
+      const v4Sig = `${st.roomType}|${st.neighbourhood}|${st.hostSegment}|${widthBucket}`;
+      renderIfChanged('v4', v4Sig, () => panels.v4.render({ st, rows: hostRows }));
+      if (hasTabData(data, 'komersial')) {
+        const v10Sig = `${st.roomType}|${st.hostSegment !== 'ALL' ? 1 : 0}|${st.neighbourhood !== 'ALL' ? 1 : 0}|${widthBucket}`;
+        renderIfChanged('v10', v10Sig, () => panels.v10.render({ st, priceOcc: data.priceOcc }));
+      } else {
+        ensureTabAndRender('komersial');
+      }
+    } else if (st.tab === 'ekonomi') {
+      const v5Sig = `${st.roomType}|${st.hostSegment}|${st.neighbourhood}|${widthBucket}`;
+      renderIfChanged('v5', v5Sig, () => panels.v5.render({ st, rows: cubeFiltered }));
+      if (hasTabData(data, 'ekonomi')) {
+        const v6Sig = `${st.roomType}|${st.hostSegment}|${st.neighbourhood !== 'ALL' ? 1 : 0}|${widthBucket}`;
+        renderIfChanged('v6', v6Sig, () => panels.v6.render({ st, availability: data.availability }));
+      } else {
+        ensureTabAndRender('ekonomi');
+      }
+    } else if (st.tab === 'lisensi') {
+      if (hasTabData(data, 'lisensi')) {
+        const licSig = `${st.roomType}|${st.hostSegment}|${st.neighbourhood !== 'ALL' ? 1 : 0}|${widthBucket}`;
+        renderIfChanged('v7', licSig, () => panels.v7.render({ st, license: data.license }));
+        renderIfChanged('v8', licSig, () => panels.v8.render({ st, property: data.property }));
+      } else {
+        ensureTabAndRender('lisensi');
+      }
+      renderIfChanged('quality', 'static-sep-2026', () => panels.quality.render({ cube: data.cube, geo: data.geo }));
     }
-  } else if (st.tab === 'ekonomi') {
-    panels.v5.render({ st, rows: cubeFiltered });
-    if (hasTabData(data, 'ekonomi')) {
-      panels.v6.render({ st, availability: data.availability });
-    } else {
-      ensureTabAndRender('ekonomi');
-    }
-  } else if (st.tab === 'lisensi') {
-    if (hasTabData(data, 'lisensi')) {
-      panels.v7.render({ st, license: data.license });
-      panels.v8.render({ st, property: data.property });
-    } else {
-      ensureTabAndRender('lisensi');
-    }
+  } finally {
+    setAnimSuppressed(false);
   }
 }
 
@@ -495,6 +630,8 @@ async function boot() {
       v6: createAvailabilityPanel(dom.panels.v6, { meta: data.meta, actions }),
       v7: createLicensePanel(dom.panels.v7, { meta: data.meta, actions }),
       v8: createCompositionPanel(dom.panels.v8, { meta: data.meta, actions }),
+      v10: createPriceOccPanel(dom.panels.v10, { meta: data.meta, actions }),
+      quality: createDataQualityPanel(dom.panels.quality, { meta: data.meta }),
     };
 
     app = { data, allKpi, nbNames, panels };
@@ -502,14 +639,15 @@ async function boot() {
     if (!eventsBound) {
       eventsBound = true;
       subscribe(renderAll);
-      let raf = null;
+      let resizeTimer = null;
       let lastW = dom.workspace ? dom.workspace.clientWidth : window.innerWidth;
       const scheduleRender = () => {
+        if (sidebarAnimating) return;
         const curW = dom.workspace ? dom.workspace.clientWidth : window.innerWidth;
-        if (Math.abs(curW - lastW) <= 2) return;
+        if (Math.abs(curW - lastW) <= 3) return;
         lastW = curW;
-        if (raf) cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(() => renderAll(getState()));
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => renderAll(getState(), { quiet: true }), 150);
       };
       if (typeof ResizeObserver !== 'undefined' && dom.workspace) {
         new ResizeObserver(scheduleRender).observe(dom.workspace);

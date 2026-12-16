@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { isHidden } from '../data/aggregate.js';
-import { fmtInt, fmtPct } from '../utils/format.js';
+import { animMs, fmtInt, fmtPct } from '../utils/format.js';
 import { INK, ROOM_COLOR, ROOM_ORDER, ROOM_TEXT } from '../utils/palette.js';
 
 const BINS = d3.range(0, 390, 30); // 0, 30, 60, ..., 360
@@ -66,10 +66,22 @@ export function createAvailabilityPanel(root, { meta, actions }) {
       };
     });
 
+    panel.setSubtitle('Sebaran ketersediaan kalender 365 hari ke depan (Sep 2026)');
     if (!activeRooms.length) {
+      panel.setTitle('Sebaran ketersediaan 365 hari ke depan (Sep 2026)');
       panel.message('Tidak ada data ketersediaan pada kombinasi filter ini.', actions.reset);
       panel.setTable({ caption: 'Ketersediaan 365 hari', columns: [], rows: [] });
       return;
+    }
+
+    const visibleRooms = activeRooms.filter((r) => !r.hidden);
+    if (visibleRooms.length) {
+      const largest = visibleRooms.slice().sort((a, b) => b.total - a.total)[0];
+      panel.setTitle(
+        `${fmtPct(largest.share180)} listing ${largest.rt} dibuka 180+ hari dalam kalender 365 hari ke depan`,
+      );
+    } else {
+      panel.setTitle('Sebaran ketersediaan 365 hari ke depan (Sep 2026)');
     }
 
     const body = panel.body;
@@ -182,7 +194,9 @@ export function createAvailabilityPanel(root, { meta, actions }) {
         .attr('y2', plotTop + plotH)
         .attr('stroke', '#c9c2b2');
 
-      fg.selectAll('rect.bar')
+      const dur = animMs(280);
+      const bars = fg
+        .selectAll('rect.bar')
         .data(barData)
         .join('rect')
         .attr('class', 'bar hit')
@@ -190,9 +204,9 @@ export function createAvailabilityPanel(root, { meta, actions }) {
         .attr('role', 'graphics-symbol')
         .attr('aria-label', (d) => `${item.rt}, ${binLabel(d.b)}: ${fmtInt(d.cnt)} listing (${fmtPct(d.pct)})`)
         .attr('x', (d) => x(d.b) + barGap / 2)
-        .attr('y', (d) => y(d.pct))
+        .attr('y', dur > 0 ? plotTop + plotH : (d) => y(d.pct))
         .attr('width', barW)
-        .attr('height', (d) => (d.cnt > 0 ? Math.max(1.5, plotTop + plotH - y(d.pct)) : 0))
+        .attr('height', dur > 0 ? 0 : (d) => (d.cnt > 0 ? Math.max(1.5, plotTop + plotH - y(d.pct)) : 0))
         .attr('rx', 1.5)
         .attr('fill', col)
         .attr('fill-opacity', 0.84)
@@ -225,6 +239,15 @@ export function createAvailabilityPanel(root, { meta, actions }) {
           d3.select(evt.currentTarget).attr('fill-opacity', 0.84);
           hideTip();
         });
+
+      if (dur > 0) {
+        bars
+          .transition()
+          .duration(dur)
+          .ease(d3.easeCubicOut)
+          .attr('y', (d) => y(d.pct))
+          .attr('height', (d) => (d.cnt > 0 ? Math.max(1.5, plotTop + plotH - y(d.pct)) : 0));
+      }
     });
 
     svg

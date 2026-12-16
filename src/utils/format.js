@@ -55,3 +55,19 @@ export function fmtDateLong(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   return `${d} ${MONTHS_LONG[m - 1]} ${y}`;
 }
+
+let animSuppressed = false;
+
+/** Matikan sementara transisi D3 saat redraw akibat resize/collapse sidebar agar tidak berkedip. */
+export function setAnimSuppressed(flag) {
+  animSuppressed = Boolean(flag);
+}
+
+/** Durasi transisi D3 (0 ms bila sedang resize atau pengguna memilih prefers-reduced-motion). */
+export function animMs(ms = 260) {
+  if (animSuppressed) return 0;
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return 0;
+  }
+  return ms;
+}

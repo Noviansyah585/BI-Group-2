@@ -2,7 +2,7 @@ import * as d3 from 'd3';
 import { createPanel } from '../components/panel.js';
 import { anchorAt, hideTip, moveTip, showTip, tipHtml } from '../components/tooltip.js';
 import { groupTotals, isHidden, quantileFromBins } from '../data/aggregate.js';
-import { fmtDec1, fmtInt, fmtPct } from '../utils/format.js';
+import { animMs, fmtDec1, fmtInt, fmtPct } from '../utils/format.js';
 import { INK, ROOM_COLOR, ROOM_ORDER, ROOM_TEXT, tint } from '../utils/palette.js';
 
 /**
@@ -48,10 +48,29 @@ export function createPricePanel(root, { meta, actions }) {
       })
       .filter(Boolean);
 
+    panel.setSubtitle(`Distribusi harga tayang per malam per tipe kamar (${cur}, Sep 2026)`);
     if (!activeRooms.length) {
+      panel.setTitle(`Distribusi harga per malam (${cur}, Sep 2026)`);
       panel.message('Tidak ada listing dengan harga valid pada kombinasi filter ini.', actions.reset);
       panel.setTable({ caption: 'Distribusi harga', columns: [], rows: [] });
       return;
+    }
+
+    const visibleRooms = activeRooms.filter((r) => !r.hidden && r.med != null);
+    if (visibleRooms.length >= 2) {
+      const sorted = visibleRooms.slice().sort((a, b) => b.med - a.med);
+      const hi = sorted[0];
+      const lo = sorted[sorted.length - 1];
+      panel.setTitle(
+        `Median harga tertinggi pada ${hi.rt} (${fmtDec1(hi.med)} ${cur}) dan terendah ${lo.rt} (${fmtDec1(lo.med)} ${cur})`,
+      );
+    } else if (visibleRooms.length === 1) {
+      const r = visibleRooms[0];
+      panel.setTitle(
+        `Median harga ${r.rt} sebesar ${fmtDec1(r.med)} ${cur}/mlm dengan rentang tengah ${fmtInt(r.p25)}–${fmtInt(r.p75)} ${cur}`,
+      );
+    } else {
+      panel.setTitle(`Distribusi harga per malam per tipe kamar (${cur}, Sep 2026)`);
     }
 
     const body = panel.body;
@@ -68,13 +87,10 @@ export function createPricePanel(root, { meta, actions }) {
     }
 
     const legRow = document.createElement('div');
-    legRow.className = 'keyrow keyrow-split';
+    legRow.className = 'keyrow';
     legRow.innerHTML = `
-      <span class="keyrow-items">
-        <span class="key-item"><i class="key-dash" aria-hidden="true"></i>Median</span>
-        <span class="key-item"><i class="key-swatch key-iqr" aria-hidden="true"></i>Rentang tengah (IQR P25–P75)</span>
-      </span>
-      <span class="panel-hint">${tailCount > 0 ? `Sumbu s.d. ${fmtInt(displayMax)} ${cur} (${fmtInt(tailCount)} ekor s.d. ${fmtDec1(cap)})` : `Batas maks. ${fmtDec1(cap)} ${cur}`}</span>
+      <span class="key-item"><i class="key-dash" aria-hidden="true"></i>Median</span>
+      <span class="key-item"><i class="key-swatch key-iqr" aria-hidden="true"></i>Rentang tengah (IQR P25–P75)</span>
     `;
     body.appendChild(legRow);
 
@@ -175,7 +191,9 @@ export function createPricePanel(root, { meta, actions }) {
         .attr('stroke', '#c9c2b2');
 
       const bwPx = Math.max(1.5, x(binW) - x(0) - 1);
-      fg.selectAll('rect.bar')
+      const dur = animMs(280);
+      const bars = fg
+        .selectAll('rect.bar')
         .data(barData.filter((d) => d.cnt > 0))
         .join('rect')
         .attr('class', 'bar hit')
@@ -186,9 +204,9 @@ export function createPricePanel(root, { meta, actions }) {
           (d) => `${item.rt}, harga ${d.b}–${d.b + binW} ${cur}: ${fmtInt(d.cnt)} listing (${fmtPct(d.pct)})`,
         )
         .attr('x', (d) => x(d.b) + 0.5)
-        .attr('y', (d) => y(d.pct))
+        .attr('y', dur > 0 ? plotTop + plotH : (d) => y(d.pct))
         .attr('width', bwPx)
-        .attr('height', (d) => Math.max(1, plotTop + plotH - y(d.pct)))
+        .attr('height', dur > 0 ? 0 : (d) => Math.max(1, plotTop + plotH - y(d.pct)))
         .attr('fill', col)
         .attr('fill-opacity', 0.82)
         .on('pointerenter', (evt, d) => {
@@ -222,6 +240,15 @@ export function createPricePanel(root, { meta, actions }) {
           d3.select(evt.currentTarget).attr('fill-opacity', 0.82);
           hideTip();
         });
+
+      if (dur > 0) {
+        bars
+          .transition()
+          .duration(dur)
+          .ease(d3.easeCubicOut)
+          .attr('y', (d) => y(d.pct))
+          .attr('height', (d) => Math.max(1, plotTop + plotH - y(d.pct)));
+      }
 
       // Penanda garis median
       if (item.med != null && item.med <= displayMax) {
